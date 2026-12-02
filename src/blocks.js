@@ -1,15 +1,18 @@
 /**
  * Повторяющиеся блоки страницы как чистые функции «данные → HTML-строка».
  * Один код работает дважды:
- *   • при сборке (build/render-template.js) рисует страницу на языке по умолчанию;
- *   • в браузере (src/main.js) перерисовывает блоки при смене языка.
+ *   • при сборке (build/render-template.js) рисует страницу на каждом языке;
+ *   • в браузере (src/main.js) перерисовывает лист сметы при выборе процедур.
  * Весь динамический текст экранируется.
  */
 import { SITE } from "./site.config.js";
 import { createTranslator, interpolate, globalVars } from "./i18n/index.js";
 import { buildHoursRows } from "./hours.js";
 import { escapeHtml, getPhoneRule } from "./lead.js";
-import { formatMoney } from "./estimate.js";
+import { computeEstimate, formatMoney } from "./estimate.js";
+import { isPhoto, pictureHtml } from "./photos.js";
+
+export { formatMoney };
 
 const esc = escapeHtml;
 const attr = (value) => escapeHtml(value).replace(/"/g, "&quot;");
@@ -20,8 +23,6 @@ export function createContext(locale, site = SITE) {
   return { site, locale: resolved, dict, tr, fmt: (text) => interpolate(text, vars) };
 }
 
-export { formatMoney };
-
 const safeHttpUrl = (value) => {
   try {
     const url = new URL(value);
@@ -31,43 +32,198 @@ const safeHttpUrl = (value) => {
   }
 };
 
+/** Текст из объекта { en: "…", ru: "…" }: язык страницы → язык по умолчанию → первый попавшийся. */
+export function localized(value, locale, site = SITE) {
+  if (typeof value === "string") return value;
+  if (!value || typeof value !== "object") return "";
+  return value[locale] ?? value[site.defaultLocale] ?? Object.values(value)[0] ?? "";
+}
+
+/** Множественное число по правилам языка: count.one / few / many / other. */
+export function plural(forms, n, locale) {
+  const rule = new Intl.PluralRules(locale).select(n);
+  return String(forms[rule] ?? forms.other).replace("{n}", String(n));
+}
+
 const LOCALE_LABELS = { en: "EN", ru: "RU", kk: "ҚАЗ" };
 
+/** Заголовок секции: метка на полях (номер ставит CSS-счётчик), заголовок и подводка. */
+function sectionHead(id, kicker, title, lead = "") {
+  return `<header class="sec-head">
+  <p class="kicker">${esc(kicker)}</p>
+  <div class="sec-head-main">
+    <h2 id="${attr(id)}-title" class="sec-title">${esc(title)}</h2>
+    ${lead ? `<p class="sec-lead">${esc(lead)}</p>` : ""}
+  </div>
+</header>`;
+}
+
+/** Пункты навигации. «Врачи» появляются, только когда в SITE.team есть люди. */
+function navItems({ site, tr }) {
+  return [
+    ["estimate", "nav.estimate"],
+    ["visit", "nav.visit"],
+    ...(site.team?.length ? [["team", "nav.team"]] : []),
+    ["commitments", "nav.commitments"],
+    ["faq", "nav.faq"],
+    ["contact", "nav.contact"],
+  ].map(([id, key]) => ({ href: `#${id}`, label: tr(key) }));
+}
+
+/** Лист сметы: строки выбранных процедур, итог, состояние «пусто». Используется и в браузере. */
+export function renderEstimateSheet(ctx, ids = []) {
+  const { site, locale, dict, tr } = ctx;
+  const { items, total } = computeEstimate(ids, site.services, dict.services.items);
+  const money = (n) => formatMoney(n, locale, site.currency);
+  const from = esc(tr("estimate.from"));
+  const lines = items
+    .map(
+      (i) => `<li class="sheet-line"><span class="sheet-item">${esc(i.title)}</span><span class="leader" aria-hidden="true"></span><span class="sheet-price num">${from} ${esc(money(i.price))}</span></li>`,
+    )
+    .join("");
+  return `<ol class="sheet-lines" role="list">${lines}</ol>
+<p class="sheet-empty"${items.length ? " hidden" : ""}>${esc(tr("estimate.sheetEmpty"))}</p>
+<p class="sheet-total"><span>${esc(tr("estimate.total"))}</span><span class="leader" aria-hidden="true"></span><span class="num" data-estimate-total>${items.length ? `${from} ${esc(money(total))}` : "—"}</span></p>`;
+}
+
+/** Текст для скринридера после изменения сметы. */
+export function estimateAnnouncement(ctx, ids = []) {
+  const { site, locale, dict, tr } = ctx;
+  const { items, total } = computeEstimate(ids, site.services, dict.services.items);
+  if (!items.length) return tr("estimate.liveEmpty");
+  return tr("estimate.live", { count: plural(dict.estimate.count, items.length, locale), total: formatMoney(total, locale, site.currency) });
+}
+
 export const BLOCKS = {
-  /** Карточки услуг. Кнопка «Select Service» подставляет услугу в форму (см. main.js). */
-  services({ site, locale, dict, tr }) {
-    const select = tr("services.select");
+  navPrimary(ctx) {
+    return navItems(ctx)
+      .map((i) => `<a class="nav-link" href="${attr(i.href)}">${esc(i.label)}</a>`)
+      .join("");
+  },
+
+  navMobile(ctx) {
+    return navItems(ctx)
+      .map((i) => `<a class="mobile-link" href="${attr(i.href)}">${esc(i.label)}</a>`)
+      .join("");
+  },
+
+  /** Первый экран справа: реальное фото, а пока его нет, образец сметы из настоящего прайса. */
+  heroMedia({ site, locale, dict, tr }) {
+    const photo = site.photos?.hero;
+    if (isPhoto(photo)) {
+      return `<figure class="hero-photo">${pictureHtml(photo, {
+        alt: tr("hero.imgAlt"),
+        sizes: "(min-width: 1024px) 34vw, 100vw",
+        eager: true,
+        className: "block h-auto w-full",
+      })}</figure>`;
+    }
+    const sample = site.services.slice(0, 3);
+    const from = esc(tr("estimate.from"));
+    const rows = sample
+      .map(
+        (s) => `<li class="sheet-line"><span class="sheet-item">${esc(dict.services.items[s.id].title)}</span><span class="leader"></span><span class="sheet-price num">${from} ${esc(formatMoney(s.price, locale, site.currency))}</span></li>`,
+      )
+      .join("");
+    return `<div class="specimen" aria-hidden="true">
+  <p class="sheet-head">${esc(tr("hero.specimenTitle"))}</p>
+  <ol class="sheet-lines" role="list">${rows}</ol>
+  <p class="sheet-note">${esc(tr("hero.specimenNote"))}</p>
+</div>`;
+  },
+
+  /** Список процедур со флажками. Без JS это просто прайс. */
+  estimateOptions({ site, locale, dict, tr }) {
+    const from = esc(tr("estimate.from"));
     return site.services
       .map((s) => {
         const item = dict.services.items[s.id];
-        const title = esc(item.title);
-        return `<li><article class="card flex h-full flex-col p-6">
-  <h3 class="text-lg font-bold">${title}</h3>
-  <p class="mt-2 text-ink-muted">${esc(item.desc)}</p>
-  <div class="mt-auto flex items-end justify-between gap-3 pt-6">
-    <p><span class="price-label">${esc(tr("services.from"))}</span><span class="price">${esc(formatMoney(s.price, locale, site.currency))}</span></p>
-    <button type="button" class="btn btn-secondary" data-service="${attr(s.id)}" aria-label="${attr(`${select}: ${item.title}`)}">${esc(select)}</button>
-  </div>
-</article></li>`;
+        return `<li class="est-option">
+  <input class="est-check" type="checkbox" id="est-${attr(s.id)}" name="estimate" value="${attr(s.id)}" data-estimate-option aria-describedby="est-${attr(s.id)}-desc" />
+  <label class="est-label" for="est-${attr(s.id)}">
+    <span class="est-title">${esc(item.title)}</span>
+    <span class="est-price num"><span class="est-from">${from}</span> ${esc(formatMoney(s.price, locale, site.currency))}</span>
+  </label>
+  <p class="est-desc" id="est-${attr(s.id)}-desc">${esc(item.desc)}</p>
+</li>`;
       })
       .join("\n");
   },
 
-  /** <option> для выпадающего списка формы. value = id услуги. */
-  serviceOptions({ site, dict, tr }) {
-    const any = `<option value="">${esc(tr("form.serviceAny"))}</option>`;
-    return [any, ...site.services.map((s) => `<option value="${attr(s.id)}">${esc(dict.services.items[s.id].title)}</option>`)].join("");
+  estimateSheet(ctx) {
+    return renderEstimateSheet(ctx, []);
   },
 
-  benefits({ dict, fmt }) {
-    return dict.benefits.items
+  estimateNote({ site, tr }) {
+    return esc(tr("estimate.note", { currency: site.currency }));
+  },
+
+  /** Флажки процедур в форме записи; JS синхронизирует их со сметой. */
+  formServices({ site, dict }) {
+    return site.services
       .map(
-        (b) => `<div class="flex flex-col border-t border-white/20 pt-5">
-  <dt class="order-2 mt-2 text-base font-bold">${esc(fmt(b.title))}</dt>
-  <dd class="order-1 text-5xl font-extrabold tracking-tight text-sky-300">${esc(b.big)}</dd>
-  <dd class="order-3 mt-2 text-sm text-slate-300">${esc(fmt(b.text))}</dd>
-</div>`,
+        (s) => `<li><label class="check"><input type="checkbox" name="service" value="${attr(s.id)}" data-estimate-option /><span>${esc(dict.services.items[s.id].title)}</span></label></li>`,
       )
+      .join("");
+  },
+
+  /** Первый визит: шаги по минутам; фото шага, если есть в SITE.photos.visit. */
+  visit({ site, dict, tr }) {
+    const photos = site.photos?.visit ?? [];
+    return dict.visit.steps
+      .map((step, i) => {
+        const photo = photos[i];
+        const media = isPhoto(photo)
+          ? `<div class="visit-photo">${pictureHtml(photo, {
+              alt: tr("visit.photoAlt", { step: step.title }),
+              sizes: "(min-width: 1024px) 25vw, 100vw",
+              className: "block h-auto w-full",
+            })}</div>`
+          : "";
+        return `<li class="visit-step${media ? " has-photo" : ""}">
+  <p class="visit-time num">${esc(step.time)}</p>
+  <div class="visit-body">
+    <h3 class="visit-title">${esc(step.title)}</h3>
+    <p class="visit-text">${esc(step.text)}</p>
+  </div>
+  ${media}
+</li>`;
+      })
+      .join("\n");
+  },
+
+  /** Секция «Люди». Пока SITE.team пуст, возвращает пустую строку, и секции на странице нет. */
+  team({ site, locale, tr }) {
+    const people = (site.team ?? []).filter((p) => p && p.name);
+    if (!people.length) return "";
+    const cards = people
+      .map((p) => {
+        const photo = isPhoto(p.photo)
+          ? pictureHtml(p.photo, { alt: tr("team.photoAlt", { person: p.name }), sizes: "(min-width: 1024px) 22vw, (min-width: 640px) 45vw, 100vw", className: "block h-auto w-full" })
+          : "";
+        const role = localized(p.role, locale, site);
+        const quals = localized(p.qualifications, locale, site);
+        const note = localized(p.note, locale, site);
+        return `<li class="person">
+  ${photo ? `<div class="person-photo">${photo}</div>` : ""}
+  <h3 class="person-name">${esc(p.name)}</h3>
+  ${role ? `<p class="person-role">${esc(role)}</p>` : ""}
+  ${quals ? `<p class="person-quals">${esc(quals)}</p>` : ""}
+  ${note ? `<p class="person-note">${esc(note)}</p>` : ""}
+</li>`;
+      })
+      .join("\n");
+    return `<section id="team" class="section reveal" aria-labelledby="team-title">
+  <div class="wrap grid-page">
+    ${sectionHead("team", tr("team.kicker"), tr("team.title"))}
+    <ul class="team-list" role="list">${cards}</ul>
+  </div>
+</section>`;
+  },
+
+  commitments({ dict, fmt }) {
+    return dict.commitments.items
+      .map((c) => `<div class="commit-row"><dt class="commit-term">${esc(fmt(c.title))}</dt><dd class="commit-text">${esc(fmt(c.text))}</dd></div>`)
       .join("\n");
   },
 
@@ -76,9 +232,9 @@ export const BLOCKS = {
       .map((item, i) => {
         const n = i + 1;
         return `<div>
-  <h3><button type="button" class="faq-trigger" id="faq-q${n}" aria-expanded="false" aria-controls="faq-a${n}">
+  <h3 class="faq-h"><button type="button" class="faq-trigger" id="faq-q${n}" aria-expanded="false" aria-controls="faq-a${n}">
     <span>${esc(fmt(item.q))}</span>
-    <svg class="icon faq-chevron" aria-hidden="true"><use href="#i-chevron" /></svg>
+    <svg class="icon faq-chevron" aria-hidden="true"><use href="#i-plus" /></svg>
   </button></h3>
   <div class="faq-panel" id="faq-a${n}" role="region" aria-labelledby="faq-q${n}" data-open="false">
     <div class="faq-panel-inner"><p>${esc(fmt(item.a))}</p></div>
@@ -90,31 +246,29 @@ export const BLOCKS = {
 
   hours({ site, locale, dict }) {
     return buildHoursRows(site.hours, dict, locale)
-      .map((row) => `<dt class="font-medium text-ink-muted">${esc(row.label)}</dt><dd>${esc(row.text)}</dd>`)
+      .map((row) => `<dt>${esc(row.label)}</dt><dd class="num">${esc(row.text)}</dd>`)
       .join("");
   },
 
-  /** Секция отзывов. Пока SITE.reviews пуст, возвращает пустую строку, и секции на странице нет. */
+  /** Секция отзывов. Только отзывы с источником-ссылкой; пока их нет, секции на странице нет. */
   reviews({ site, locale, tr }) {
-    if (!site.reviews.length) return "";
-    const cards = site.reviews
+    const list = (site.reviews ?? []).map((r) => ({ ...r, safeUrl: r?.url ? safeHttpUrl(r.url) : "" })).filter((r) => r.name && r.safeUrl);
+    if (!list.length) return "";
+    const items = list
       .map((r) => {
-        const text = r.text?.[locale] ?? r.text?.[site.defaultLocale] ?? Object.values(r.text ?? {})[0] ?? "";
+        const text = localized(r.text, locale, site);
         const rating = Number.isInteger(r.rating) && r.rating >= 1 && r.rating <= 5 ? r.rating : 0;
-        const url = r.url ? safeHttpUrl(r.url) : "";
-        const source = r.source ? (url ? `<a href="${attr(url)}" target="_blank" rel="noopener noreferrer">${esc(r.source)}</a>` : esc(r.source)) : "";
-        return `<li><figure class="card flex h-full flex-col p-6">
-  ${rating ? `<p class="text-accent-dark" role="img" aria-label="${rating} / 5"><span aria-hidden="true">${"★".repeat(rating)}</span></p>` : ""}
-  <blockquote class="mt-3 text-ink">${esc(text)}</blockquote>
-  <figcaption class="mt-auto pt-4 text-sm"><strong>${esc(r.name)}</strong>${source ? ` · <span class="text-ink-muted">${source}</span>` : ""}</figcaption>
+        const source = tr("reviews.source", { source: r.source || new URL(r.safeUrl).hostname });
+        return `<li><figure class="quote">
+  <blockquote class="quote-text"><p>${esc(text)}</p></blockquote>
+  <figcaption class="quote-by"><span class="quote-name">${esc(r.name)}</span>${rating ? ` · <span class="num" role="img" aria-label="${rating} / 5">${rating}/5</span>` : ""} · <a href="${attr(r.safeUrl)}" target="_blank" rel="noopener noreferrer">${esc(source)}</a></figcaption>
 </figure></li>`;
       })
       .join("\n");
-    return `<section id="reviews" class="py-section" aria-labelledby="reviews-title">
-  <div class="mx-auto max-w-page px-4 sm:px-6 lg:px-8">
-    <p class="eyebrow">${esc(tr("reviews.eyebrow"))}</p>
-    <h2 id="reviews-title" class="section-title">${esc(tr("reviews.title"))}</h2>
-    <ul class="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3" role="list">${cards}</ul>
+    return `<section id="reviews" class="section reveal" aria-labelledby="reviews-title">
+  <div class="wrap grid-page">
+    ${sectionHead("reviews", tr("reviews.kicker"), tr("reviews.title"))}
+    <ul class="quote-list" role="list">${items}</ul>
   </div>
 </section>`;
   },
@@ -122,34 +276,52 @@ export const BLOCKS = {
   /** Тело окна политики конфиденциальности. */
   privacy({ dict, fmt }) {
     const p = dict.privacy;
-    return [`<p>${esc(fmt(p.intro))}</p>`, ...p.sections.map((s) => `<h3 class="font-bold text-ink">${esc(fmt(s.h))}</h3><p>${esc(fmt(s.p))}</p>`)].join("\n");
+    return [`<p>${esc(fmt(p.intro))}</p>`, ...p.sections.map((s) => `<h3 class="text-lg">${esc(fmt(s.h))}</h3><p>${esc(fmt(s.p))}</p>`)].join("\n");
   },
 
-  /** Кнопки переключателя языка. Пусто, если язык один. */
-  langswitch({ site, locale }) {
+  /** Переключатель языка: обычные ссылки на /<язык>/. Пусто, если язык один. */
+  langswitch({ site, locale, dict }) {
     if (site.locales.length < 2) return "";
     return site.locales
-      .map(
-        (code) =>
-          `<button type="button" class="lang-btn" data-lang="${attr(code)}" lang="${attr(code)}" aria-pressed="${code === locale}">${esc(LOCALE_LABELS[code] ?? code.toUpperCase())}</button>`,
-      )
+      .map((code) => {
+        const name = dict.langNames?.[code] ?? code;
+        const current = code === locale ? ' aria-current="page"' : "";
+        return `<a class="lang-btn" href="/${attr(code)}/" hreflang="${attr(code)}" lang="${attr(code)}" data-lang="${attr(code)}"${current} title="${attr(name)}"><span aria-hidden="true">${esc(LOCALE_LABELS[code] ?? code.toUpperCase())}</span><span class="sr-only">${esc(name)}</span></a>`;
+      })
       .join("");
+  },
+
+  /** <link rel="alternate" hreflang> для всех языков и x-default (корень с выбором языка). */
+  hreflang({ site }) {
+    return [
+      ...site.locales.map((code) => `    <link rel="alternate" hreflang="${attr(code)}" href="${attr(localeUrl(site, code))}" />`),
+      `    <link rel="alternate" hreflang="x-default" href="${attr(`${site.url}/`)}" />`,
+    ].join("\n");
+  },
+
+  /** Встроенная карта, если задан SITE.mapEmbedUrl; иначе пусто. */
+  map({ site, tr }) {
+    const src = safeHttpUrl(site.mapEmbedUrl);
+    if (!src) return "";
+    return `<iframe class="map-frame" src="${attr(src)}" title="${attr(tr("contact.address"))}" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>`;
   },
 };
 
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 /** JSON-LD для поисковиков. Только настроенные данные; "<" экранируется, чтобы не закрыть <script>. */
-export function jsonLd({ site, tr }) {
+export function jsonLd({ site, tr, locale }) {
   const a = site.address;
   const data = {
     "@context": "https://schema.org",
     "@type": site.schemaType,
     name: site.name,
-    url: `${site.url}/`,
+    url: localeUrl(site, locale),
     image: `${site.url}/assets/og.png`,
     description: tr("meta.description"),
     telephone: site.phone.e164,
+    inLanguage: locale,
+    priceRange: priceRange(site),
     address: {
       "@type": "PostalAddress",
       streetAddress: a.street,
@@ -164,12 +336,16 @@ export function jsonLd({ site, tr }) {
       opens: h.open,
       closes: h.close,
     })),
-    sameAs: [
-      site.instagram && `https://instagram.com/${site.instagram}`,
-      site.telegram && `https://t.me/${site.telegram}`,
-    ].filter(Boolean),
+    sameAs: [site.instagram && `https://instagram.com/${site.instagram}`, site.telegram && `https://t.me/${site.telegram}`].filter(Boolean),
   };
   return JSON.stringify(data, null, 2).replace(/</g, "\\u003c");
+}
+
+function priceRange(site) {
+  const prices = site.services.map((s) => s.price);
+  if (!prices.length) return undefined;
+  const money = (n) => formatMoney(n, "en", site.currency);
+  return `${money(Math.min(...prices))}–${money(Math.max(...prices))}`;
 }
 
 export function renderBlock(name, ctx) {
@@ -178,8 +354,13 @@ export function renderBlock(name, ctx) {
   return block(ctx);
 }
 
-/** Значения конфигурации для токенов {{v имя}} в index.html. */
-export function siteValues(site = SITE) {
+/** Адрес страницы языка: https://site/<язык>/ */
+export const localeUrl = (site, locale) => `${site.url}/${locale}/`;
+
+const OG_LOCALES = { en: "en_US", ru: "ru_RU", kk: "kk_KZ" };
+
+/** Значения конфигурации для токенов {{v имя}} в шаблоне. */
+export function siteValues(site = SITE, locale = site.defaultLocale) {
   const a = site.address;
   const addressLine = [a.street, [a.city, a.region, a.postalCode].filter(Boolean).join(", ")].filter(Boolean).join(", ");
   const mapLink =
@@ -191,6 +372,8 @@ export function siteValues(site = SITE) {
     brandSub: site.brand.sub,
     url: site.url,
     canonical: `${site.url}/`,
+    pageUrl: localeUrl(site, locale),
+    ogLocale: OG_LOCALES[locale] ?? locale,
     ogImage: `${site.url}/assets/og.png`,
     phoneDisplay: site.phone.display,
     phoneE164: site.phone.e164,
@@ -205,14 +388,7 @@ export function siteValues(site = SITE) {
     mapLink,
     mapEmbed: safeHttpUrl(site.mapEmbedUrl),
     year: String(new Date().getFullYear()),
-    locale: site.defaultLocale,
+    locale,
     locales: site.locales.join(","),
   };
 }
-
-/** Встроенная карта, если задан SITE.mapEmbedUrl; иначе пусто. */
-BLOCKS.map = ({ site, tr }) => {
-  const src = safeHttpUrl(site.mapEmbedUrl);
-  if (!src) return "";
-  return `<iframe class="h-64 w-full rounded-card border border-line" src="${attr(src)}" title="${attr(tr("contact.address"))}" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>`;
-};

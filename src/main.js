@@ -2,7 +2,8 @@ import "./fonts.css";
 import "./style.css";
 
 import { SITE } from "./site.config.js";
-import { createContext, renderBlock } from "./blocks.js";
+import { createContext, estimateAnnouncement, renderEstimateSheet } from "./blocks.js";
+import { computeEstimate, formatMoney, normalizeServiceIds, parseServicesParam, SERVICES_PARAM } from "./estimate.js";
 import { formatPhone, validateLead } from "./lead.js";
 import { buildOwnerMessage } from "./owner-message.js";
 import { describeStatus, getOpenStatus } from "./hours.js";
@@ -21,6 +22,7 @@ const TELEGRAM_BOT_TOKEN = import.meta.env.VITE_TELEGRAM_BOT_TOKEN || "";
 const TELEGRAM_CHAT_ID = import.meta.env.VITE_TELEGRAM_CHAT_ID || "";
 const SIMULATED_DELAY_MS = 600;
 const REQUEST_TIMEOUT_MS = 10000;
+/** Тот же ключ читает корневая страница «/» при выборе языка (build/site-pages.js). */
 const LANG_KEY = "lang";
 
 /** @type {(selector: string, root?: ParentNode) => any} */
@@ -32,82 +34,101 @@ const closest = (event, selector) =>
   event.target instanceof Element ? /** @type {HTMLElement | null} */ (event.target.closest(selector)) : null;
 const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/* ═════════════ Язык ═════════════ */
+/* Язык страницы задан адресом (/en/, /ru/) и атрибутом <html lang>; перерисовывать ничего не нужно. */
+const ctx = createContext(document.documentElement.lang || SITE.defaultLocale);
 
-const state = { ctx: createContext(SITE.defaultLocale), onLocale: [] };
+/* ═════════════ Смета ═════════════ */
 
-function pickInitialLocale() {
+const estimate = { ids: /** @type {string[]} */ ([]) };
+
+/** Адрес с текущей сметой: /ru/?services=exam,crowns — смета переживает смену языка, ей можно поделиться. */
+function urlWithEstimate(href) {
+  const url = new URL(href, window.location.href);
+  if (estimate.ids.length) url.searchParams.set(SERVICES_PARAM, estimate.ids.join(","));
+  else url.searchParams.delete(SERVICES_PARAM);
+  return url.pathname + url.search + url.hash;
+}
+
+/**
+ * Единая точка изменения сметы: флажки в смете и в форме, лист, итог в форме,
+ * объявление для скринридера, адрес страницы и ссылки переключателя языка.
+ */
+function setEstimate(ids, { announce = true } = {}) {
+  estimate.ids = normalizeServiceIds(ids, SITE.services);
+  const selected = new Set(estimate.ids);
+
+  $$("[data-estimate-option]").forEach((input) => {
+    input.checked = selected.has(input.value);
+  });
+
+  const sheet = $("[data-estimate-sheet]");
+  if (sheet) {
+    sheet.innerHTML = renderEstimateSheet(ctx, estimate.ids);
+    const total = $("[data-estimate-total]", sheet);
+    if (announce && total && !prefersReducedMotion()) total.classList.add("is-updated");
+  }
+  const clear = $("[data-estimate-clear]");
+  if (clear) clear.hidden = !estimate.ids.length;
+
+  const formTotal = $("[data-form-total]");
+  if (formTotal) {
+    const { items, total } = computeEstimate(estimate.ids, SITE.services);
+    formTotal.hidden = !items.length;
+    formTotal.textContent = items.length
+      ? `${ctx.tr("estimate.total")}: ${ctx.tr("estimate.from")} ${formatMoney(total, ctx.locale, SITE.currency)}`
+      : "";
+  }
+
+  const live = $("#estimate-live");
+  if (live && announce) live.textContent = estimateAnnouncement(ctx, estimate.ids);
+
   try {
-    const saved = localStorage.getItem(LANG_KEY);
-    if (saved && SITE.locales.includes(saved)) return saved;
+    history.replaceState(history.state, "", urlWithEstimate(window.location.href));
   } catch {
-    /* хранилище недоступно */
+    /* file:// или песочница: адрес не обновляем */
   }
-  const preferred = (navigator.languages?.length ? navigator.languages : [navigator.language]).filter(Boolean);
-  for (const tag of preferred) {
-    const base = String(tag).toLowerCase().split("-")[0];
-    if (SITE.locales.includes(base)) return base;
-  }
-  return SITE.defaultLocale;
+  $$("a[data-lang]").forEach((link) => {
+    link.href = urlWithEstimate(`/${link.dataset.lang}/`);
+  });
 }
 
-/** Применяет язык ко всей странице: тексты, атрибуты, блоки, <title>, meta. */
-function applyLocale(locale) {
-  const ctx = createContext(locale);
-  state.ctx = ctx;
-  const { tr } = ctx;
+function initEstimate() {
+  const fromUrl = parseServicesParam(new URLSearchParams(window.location.search).get(SERVICES_PARAM), SITE.services);
+  // Браузер мог восстановить флажки при «Назад»: берём их, если в адресе ничего нет.
+  const restored = $$('input[name="estimate"][data-estimate-option]:checked').map((i) => i.value);
+  setEstimate(fromUrl.length ? fromUrl : restored, { announce: false });
 
-  document.documentElement.lang = ctx.locale;
-  document.title = tr("meta.title");
-  $('meta[name="description"]')?.setAttribute("content", tr("meta.description"));
-  $('meta[property="og:title"]')?.setAttribute("content", tr("meta.ogTitle"));
-  $('meta[property="og:description"]')?.setAttribute("content", tr("meta.ogDescription"));
-  $('meta[property="og:image:alt"]')?.setAttribute("content", tr("meta.ogAlt"));
-
-  // Блоки: перерисовываем целиком, сохраняя выбранную услугу в форме.
-  const select = $("#lead-service");
-  const selected = select?.value ?? "";
-  $$("[data-block]").forEach((el) => {
-    el.innerHTML = renderBlock(el.dataset.block, ctx);
-  });
-  if (select) select.value = selected;
-
-  $$("[data-i18n]").forEach((el) => {
-    el.textContent = tr(el.dataset.i18n);
-  });
-  $$("[data-i18n-attr]").forEach((el) => {
-    el.dataset.i18nAttr.split(";").forEach((pair) => {
-      const i = pair.indexOf(":");
-      if (i > 0) el.setAttribute(pair.slice(0, i).trim(), tr(pair.slice(i + 1).trim()));
-    });
+  document.addEventListener("change", (event) => {
+    const input = closest(event, "[data-estimate-option]");
+    if (!input) return;
+    // Источник правды — группа, в которой щёлкнули (смета или форма).
+    const group = $$(`input[data-estimate-option][name="${input.getAttribute("name")}"]:checked`).map((i) => i.value);
+    setEstimate(group);
   });
 
-  const menuButton = $("#menu-toggle");
-  const menu = $("#mobile-menu");
-  if (menuButton && menu) menuButton.setAttribute("aria-label", tr(menu.hidden ? "ui.menuOpen" : "ui.menuClose"));
-
-  updateOpenStatus();
-  state.onLocale.forEach((fn) => fn(ctx));
+  document.addEventListener("click", (event) => {
+    if (closest(event, "[data-estimate-clear]")) {
+      setEstimate([]);
+      $("[data-estimate-option]")?.focus();
+    }
+  });
 }
+
+/* ═════════════ Язык: ссылки на /<язык>/ ═════════════ */
 
 function initLanguage() {
   document.addEventListener("click", (event) => {
-    const button = closest(event, "[data-lang]");
-    if (!button) return;
-    const locale = button.dataset.lang;
-    if (!SITE.locales.includes(locale) || locale === state.ctx.locale) return;
+    const link = closest(event, "a[data-lang]");
+    if (!link) return;
     try {
-      localStorage.setItem(LANG_KEY, locale);
+      localStorage.setItem(LANG_KEY, link.dataset.lang);
     } catch {
-      /* не критично */
+      /* не критично: корень просто возьмёт язык браузера */
     }
-    applyLocale(locale);
   });
-  const initial = pickInitialLocale();
-  if (initial !== SITE.defaultLocale) applyLocale(initial);
 }
 
-/* ═════════════ Бейдж «Открыто сейчас» ═════════════ */
+/* ═════════════ Статус «Открыто сейчас» ═════════════ */
 
 function updateOpenStatus() {
   const badges = $$("[data-open-status]");
@@ -117,7 +138,7 @@ function updateOpenStatus() {
   try {
     const status = getOpenStatus(SITE.hours, new Date(), SITE.timezone);
     open = status.open;
-    text = describeStatus(status, state.ctx.dict, state.ctx.locale);
+    text = describeStatus(status, ctx.dict, ctx.locale);
   } catch {
     text = "";
   }
@@ -149,7 +170,7 @@ function initMenu() {
   const setOpen = (open) => {
     menu.hidden = !open;
     button.setAttribute("aria-expanded", String(open));
-    button.setAttribute("aria-label", state.ctx.tr(open ? "ui.menuClose" : "ui.menuOpen"));
+    button.setAttribute("aria-label", open ? button.dataset.labelClose : button.dataset.labelOpen);
     iconOpen?.classList.toggle("hidden", open);
     iconClose?.classList.toggle("hidden", !open);
   };
@@ -193,26 +214,32 @@ function initSmoothScroll() {
     const target = document.getElementById(decodeURIComponent(hash.slice(1)));
     if (!target) return;
     event.preventDefault();
+    target.classList.add("is-visible"); // раздел мог ещё не «проявиться»
     scrollToTarget(target, link.dataset.focus);
-    history.pushState(null, "", hash);
+    history.pushState(null, "", urlWithEstimate(hash));
   });
 }
 
-/** «Select Service»: подставляет услугу (по id) в форму и прокручивает к ней. */
-function initServicePrefill() {
-  document.addEventListener("click", (event) => {
-    const button = closest(event, "[data-service]");
-    const select = $("#lead-service");
-    const contact = $("#contact");
-    if (!button || !select || !contact) return;
-    const option = Array.from(select.options).find((o) => o.value === button.dataset.service);
-    if (option) select.value = option.value;
-    scrollToTarget(contact, "#lead-name");
-    history.pushState(null, "", "#contact");
-  });
+/** Появление разделов при прокрутке (150–300 мс, см. style.css). Без IntersectionObserver всё видно сразу. */
+function initReveal() {
+  const sections = $$(".reveal");
+  if (!("IntersectionObserver" in window)) {
+    sections.forEach((el) => el.classList.add("is-visible"));
+    return;
+  }
+  const observer = new IntersectionObserver(
+    (entries) =>
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add("is-visible");
+        observer.unobserve(entry.target);
+      }),
+    { rootMargin: "0px 0px -8% 0px" },
+  );
+  sections.forEach((el) => observer.observe(el));
 }
 
-/** FAQ (делегирование: переживает перерисовку при смене языка). */
+/** FAQ (делегирование). */
 function initAccordion() {
   document.addEventListener("click", (event) => {
     const trigger = closest(event, ".faq-trigger");
@@ -303,7 +330,6 @@ async function postJson(url, body) {
 
 /** @returns {Promise<void>} бросает Error с полем code: "rate" | "send" */
 async function sendLead(lead) {
-  const { ctx } = state;
   const payload = { ...lead, locale: ctx.locale, pageUrl: window.location.href };
 
   if (LEAD_ENDPOINT) {
@@ -355,13 +381,12 @@ function initForm() {
 
   const renderErrors = () => {
     Object.entries(fields).forEach(([key, { input, error, msg }]) => {
-      const message = fieldErrors[key] ? state.ctx.tr(msg) : "";
+      const message = fieldErrors[key] ? ctx.tr(msg) : "";
       input.setAttribute("aria-invalid", message ? "true" : "false");
       error.textContent = message;
       error.hidden = !message;
     });
   };
-  state.onLocale.push(renderErrors);
 
   const hideStatus = () => {
     status.hidden = true;
@@ -398,7 +423,12 @@ function initForm() {
     submit.disabled = value;
     submit.setAttribute("aria-busy", String(value));
     spinner.hidden = !value;
-    label.textContent = state.ctx.tr(value ? "form.sending" : "form.submit");
+    label.textContent = value ? label.dataset.labelBusy : label.dataset.labelIdle;
+  };
+
+  /** Очищает контактные поля, но не смету: её человек собирал сам. */
+  const clearContactFields = () => {
+    ["#lead-name", "#lead-phone", "#lead-notes"].forEach((selector) => ($(selector, form).value = ""));
   };
 
   // Маска телефона по правилам страны из SITE.phone.country
@@ -418,20 +448,20 @@ function initForm() {
     event.preventDefault();
     if (busy) return;
     hideStatus();
-    const { tr } = state.ctx;
+    const { tr } = ctx;
 
     const data = new FormData(form);
     const lead = {
       name: String(data.get("name") || ""),
       phone: String(data.get("phone") || ""),
-      services: data.getAll("service").map(String).filter(Boolean),
+      services: normalizeServiceIds(data.getAll("service").map(String), SITE.services),
       notes: String(data.get("notes") || ""),
     };
 
     // Honeypot: бот заполнил скрытое поле. Имитируем успех и ничего не отправляем.
     if (String(data.get("website") || "").trim() !== "") {
       showStatus("success", tr("form.successAnon"));
-      form.reset();
+      clearContactFields();
       return;
     }
 
@@ -447,7 +477,7 @@ function initForm() {
     try {
       await sendLead(lead);
       const firstName = lead.name.trim().split(/\s+/)[0];
-      form.reset();
+      clearContactFields();
       showStatus("success", tr("form.success", { firstName }));
       status.focus();
       track("lead", SITE.analytics);
@@ -464,13 +494,14 @@ function initForm() {
 function init() {
   initMenu();
   initSmoothScroll();
-  initServicePrefill();
+  initEstimate();
   initAccordion();
   initPrivacyDialog();
   initForm();
   initOpenStatus();
   initAnalytics();
   initLanguage();
+  initReveal();
 }
 
 if (typeof document !== "undefined") {

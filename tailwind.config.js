@@ -1,6 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: ["./index.html", "./src/template.html", "./src/**/*.js"],
+  content: ["./src/template.html", "./src/**/*.js", "./build/**/*.js"],
   theme: {
     extend: {
       /* Палитра «письменной сметы» (ТЗ, раздел «Design direction»). Контраст указан к paper.
@@ -25,15 +25,7 @@ export default {
         },
         danger: "#9B1C1C", // ошибки, 7.4:1
         ok: "#1E5B3A", // «открыто», успех, 7.3:1
-        // LEGACY: имена старой палитры для текущей разметки; уходят вместе с ней на шаге «Page rebuild».
-        canvas: "#F6F3EC",
-        line: "#C9C3B6",
-        "accent-dark": "#A63F25",
-        "accent-soft": "#ECE7DC",
-        wa: { DEFAULT: "#14231F", dark: "#14231F" },
       },
-      borderRadius: { card: "2px" },
-      boxShadow: { card: "none" },
       fontFamily: {
         serif: ['"Literata Variable"', "Literata", "Georgia", '"Times New Roman"', "serif"],
         sans: ['"Golos Text Variable"', '"Golos Text"', "system-ui", "-apple-system", '"Segoe UI"', "Roboto", "Arial", "sans-serif"],

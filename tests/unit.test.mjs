@@ -10,9 +10,14 @@ import { buildOwnerMessage } from "../src/owner-message.js";
 import { buildHoursRows, describeStatus, getOpenStatus } from "../src/hours.js";
 import { activeProviders } from "../src/analytics.js";
 import { renderTemplate } from "../build/render-template.js";
+import { renderRobots, renderRootPage, renderSitemap } from "../build/site-pages.js";
+import { htmlInputs, localeFromPath } from "../build/html-template.js";
+import { createContext, estimateAnnouncement, renderEstimateSheet, plural } from "../src/blocks.js";
+import { pictureHtml, photoWidths } from "../src/photos.js";
+import { existsSync } from "node:fs";
 import { handleLead } from "../functions/api/lead.js";
 
-const template = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+const template = readFileSync(new URL("../src/template.html", import.meta.url), "utf8");
 
 /* ───── телефон ───── */
 test("US: маска и нормализация", () => {
@@ -170,39 +175,111 @@ test("переводчик: подстановки и ошибка на неиз
 
 /* ───── шаблон ───── */
 for (const locale of ["en", "ru"]) {
-  test(`шаблон (${locale}): нет неподставленных токенов, есть ключевые блоки`, () => {
+  test(`шаблон (${locale}): нет неподставленных токенов, есть ключевые разделы`, () => {
     const html = renderTemplate(template, { locale });
     assert.ok(!/\{\{|\}\}/.test(html));
     assert.ok(html.includes(`<html lang="${locale}"`));
-    assert.equal((html.match(/data-service=/g) || []).length, SITE.services.length);
+    assert.equal((html.match(/name="estimate"/g) || []).length, SITE.services.length);
+    assert.equal((html.match(/name="service"/g) || []).length, SITE.services.length);
     assert.equal((html.match(/class="faq-trigger"/g) || []).length, 5);
+    for (const id of ["top", "estimate", "visit", "commitments", "faq", "contact"]) assert.ok(html.includes(`id="${id}"`), id);
     assert.ok(html.includes("tel:+15550100199"));
     assert.ok(html.includes("application/ld+json"));
+    assert.ok(!html.includes("example.com/assets/hero.svg") && !html.includes(".svg\" width"));
   });
 }
+
+test("языковые адреса: canonical, hreflang и x-default", () => {
+  const ru = renderTemplate(template, { locale: "ru" });
+  assert.ok(ru.includes('<link rel="canonical" href="https://example.com/ru/"'));
+  assert.ok(ru.includes('hreflang="en" href="https://example.com/en/"'));
+  assert.ok(ru.includes('hreflang="x-default" href="https://example.com/"'));
+  assert.ok(ru.includes('<meta property="og:locale" content="ru_RU"'));
+  assert.match(ru, /<a class="lang-btn" href="\/ru\/"[^>]*aria-current="page"/);
+  assert.match(ru, /<a class="lang-btn" href="\/en\/"(?![^>]*aria-current)/);
+});
+
+test("сборка: точка входа на каждый язык, язык по пути", () => {
+  for (const code of SITE.locales) assert.ok(existsSync(new URL(`../${code}/index.html`, import.meta.url)), `нет ${code}/index.html`);
+  assert.deepEqual(Object.keys(htmlInputs("/r")), ["index", ...SITE.locales]);
+  assert.equal(localeFromPath("/ru/index.html"), "ru");
+  assert.equal(localeFromPath("/en/"), "en");
+  assert.equal(localeFromPath("/index.html"), null);
+  assert.equal(localeFromPath("/de/index.html"), null);
+});
+
+test("корень «/», robots.txt и sitemap.xml", () => {
+  const root = renderRootPage(SITE);
+  assert.ok(root.includes('href="/ru/"') && root.includes('href="/en/"'));
+  assert.ok(root.includes('hreflang="x-default"'));
+  assert.ok(root.includes("location.replace"));
+  assert.match(renderRobots(SITE), /Sitemap: https:\/\/example\.com\/sitemap\.xml/);
+  const map = renderSitemap(SITE, "2026-12-02");
+  assert.equal((map.match(/<loc>/g) || []).length, SITE.locales.length);
+  assert.ok(map.includes("<loc>https://example.com/ru/</loc>"));
+});
+
+test("лист сметы и объявление для скринридера", () => {
+  const ctx = createContext("en");
+  const sheet = renderEstimateSheet(ctx, ["exam", "crowns"]);
+  assert.match(sheet, /Exam &amp; Cleaning/);
+  assert.match(sheet, /from \$998/);
+  assert.match(renderEstimateSheet(ctx, []), /class="sheet-empty">/);
+  assert.equal(estimateAnnouncement(ctx, ["exam", "crowns"]), "2 treatments, total from $998");
+  assert.equal(estimateAnnouncement(ctx, ["exam"]), "1 treatment, total from $99");
+  assert.equal(estimateAnnouncement(ctx, []), "No treatments selected");
+  const ru = createContext("ru");
+  assert.equal(plural(ru.dict.estimate.count, 2, "ru"), "2 процедуры");
+  assert.equal(plural(ru.dict.estimate.count, 5, "ru"), "5 процедур");
+  assert.match(estimateAnnouncement(ru, ["exam"]), /^1 процедура, итого от 99/);
+});
 
 test("JSON-LD валиден", () => {
   const html = renderTemplate(template, { locale: "en" });
   const raw = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1];
   const data = JSON.parse(raw);
   assert.equal(data["@type"], SITE.schemaType);
+  assert.equal(data.url, "https://example.com/en/");
   assert.equal(data.openingHoursSpecification.length, SITE.hours.length);
 });
 
-test("отзывы: секции нет, пока SITE.reviews пуст", () => {
-  assert.ok(!renderTemplate(template, { locale: "en" }).includes('id="reviews"'));
+test("пустые разделы скрыты: отзывов и врачей нет, фото нет — образец сметы", () => {
+  const html = renderTemplate(template, { locale: "en" });
+  assert.ok(!html.includes('id="reviews"'));
+  assert.ok(!html.includes('id="team"'));
+  assert.ok(!html.includes('href="#team"'));
+  assert.ok(html.includes('class="specimen"'));
+  assert.ok(!html.includes("<picture>"));
 });
 
-test("отзывы: рендерятся и экранируются", () => {
-  const site = {
-    ...SITE,
-    reviews: [{ name: "<img src=x onerror=alert(1)>", rating: 5, text: { en: "Great <b>team</b>", ru: "Отлично" }, source: "Google", url: "javascript:alert(1)" }],
-  };
+test("отзывы: только со ссылкой на источник, экранируются", () => {
+  const evil = { name: "<img src=x onerror=alert(1)>", rating: 5, text: { en: "Great <b>team</b>", ru: "Отлично" }, source: "Google", url: "https://g.co/r/1" };
+  const site = { ...SITE, reviews: [evil, { name: "No link", text: { en: "x" } }, { name: "Bad", text: { en: "y" }, url: "javascript:alert(1)" }] };
   const html = renderTemplate(template, { locale: "en", site });
   assert.ok(html.includes('id="reviews"'));
   assert.ok(!html.includes("<img src=x") && !html.includes("<b>team</b>"));
-  assert.ok(!html.includes('href="javascript:'));
+  assert.ok(!html.includes('href="javascript:') && !html.includes("No link"));
+  assert.ok(html.includes('href="https://g.co/r/1"'));
   assert.ok(renderTemplate(template, { locale: "ru", site }).includes("Отлично"));
+  assert.ok(!renderTemplate(template, { locale: "en", site: { ...SITE, reviews: [site.reviews[1]] } }).includes('id="reviews"'));
+});
+
+test("врачи и фото: <picture> с AVIF/WebP, размерами и пунктом меню", () => {
+  const photo = { name: "jane-roe", width: 1000, height: 1250 };
+  const site = {
+    ...SITE,
+    photos: { hero: { name: "hero", width: 1600, height: 2000 }, visit: [] },
+    team: [{ name: "Dr. Jane <Roe>", photo, role: { en: "Dentist", ru: "Стоматолог" }, qualifications: { en: "DDS" }, note: { en: "I explain before I treat." } }],
+  };
+  const html = renderTemplate(template, { locale: "ru", site });
+  assert.ok(html.includes('id="team"') && html.includes('href="#team"'));
+  assert.ok(html.includes("Dr. Jane &lt;Roe&gt;") && html.includes("Стоматолог") && html.includes("DDS"));
+  assert.ok(html.includes('type="image/avif"') && html.includes("/photos/jane-roe-800.webp 800w"));
+  assert.ok(!html.includes("jane-roe-1200"));
+  assert.match(html, /hero-1600\.avif 1600w[\s\S]*fetchpriority="high"/);
+  assert.ok(!html.includes('class="specimen"'));
+  assert.deepEqual(photoWidths({ name: "s", width: 300, height: 300 }), [480]);
+  assert.equal(pictureHtml({ name: "../x", width: 1, height: 1 }, { alt: "", sizes: "" }), "");
 });
 
 test("ссылка на карту: свой URL (2GIS) имеет приоритет, небезопасный игнорируется", () => {

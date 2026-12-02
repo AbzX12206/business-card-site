@@ -2,6 +2,10 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Концепция «письменная смета»: страница как аккуратно свёрстанный документ.
+   Тонкие линии вместо карточек с тенями, поля слева под номера разделов,
+   цифры одинаковой ширины. Акцентный цвет только у действий. */
+
 /* ───────────── База ───────────── */
 @layer base {
   html {
@@ -31,10 +35,13 @@
   h3 {
     @apply font-serif font-semibold text-ink;
     font-optical-sizing: auto;
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
   }
   /* Цифры одинаковой ширины: цены в столбик, часы, итог сметы. */
   .num,
-  table,
   time {
     font-variant-numeric: tabular-nums lining-nums;
   }
@@ -42,8 +49,15 @@
     outline: 3px solid theme("colors.accent.DEFAULT");
     outline-offset: 3px;
   }
+  /* hidden сильнее любых классов display (кнопки, flex-строки). */
+  [hidden] {
+    display: none !important;
+  }
   ::selection {
     @apply bg-ink text-paper;
+  }
+  input[type="checkbox"] {
+    accent-color: theme("colors.accent.DEFAULT");
   }
 }
 
@@ -53,133 +67,431 @@
     @apply h-5 w-5 shrink-0;
     fill: none;
     stroke: currentColor;
-    stroke-width: 2;
+    stroke-width: 1.75;
     stroke-linecap: round;
     stroke-linejoin: round;
   }
 
+  .wrap {
+    @apply mx-auto w-full max-w-page px-4 sm:px-6 lg:px-8;
+  }
+  /* Сетка страницы: одна колонка на телефоне, 12 колонок с полями под метки на десктопе. */
+  .grid-page {
+    @apply grid grid-cols-1 gap-x-6 lg:grid-cols-12;
+  }
+
   .skip-link {
-    @apply absolute left-3 -top-16 z-[60] rounded-lg bg-ink px-4 py-3 font-semibold text-white;
+    @apply absolute -top-16 left-3 z-[60] bg-ink px-4 py-3 font-semibold text-paper;
   }
   .skip-link:focus {
     @apply top-3;
   }
+  .sr-only-focusable:not(:focus) {
+    @apply sr-only;
+  }
 
-  /* Кнопки */
+  /* ── Кнопки и ссылки ── */
   .btn {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-center text-[0.9375rem] font-semibold leading-tight transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-70;
+    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-[2px] px-5 py-2.5 text-center font-semibold leading-tight transition-colors duration-fast disabled:cursor-not-allowed disabled:opacity-70;
   }
   .btn-lg {
-    @apply min-h-[3.25rem] px-7 text-base;
+    @apply min-h-14 px-7 text-lg;
   }
   .btn-primary {
-    @apply bg-accent-dark text-white hover:bg-[#075985];
+    @apply bg-accent text-white hover:bg-accent-hover;
   }
-  .btn-secondary {
-    @apply border border-slate-300 bg-white text-ink hover:border-accent-dark hover:text-accent-dark;
+  .btn-quiet {
+    @apply border border-ink bg-transparent text-ink hover:bg-ink hover:text-paper;
   }
-  .btn-wa {
-    @apply bg-wa-dark text-white hover:bg-[#09574D];
+  .btn-text {
+    @apply inline-flex min-h-11 items-center px-2 font-semibold text-ink underline decoration-rule-field underline-offset-4 hover:decoration-ink;
   }
   .icon-btn {
-    @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-white text-ink transition-colors hover:bg-slate-50;
+    @apply inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[2px] text-ink transition-colors hover:bg-paper-deep;
   }
-
-  /* Навигация */
-  .nav-link {
-    @apply inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-ink-muted transition-colors hover:bg-white hover:text-ink;
+  .link {
+    @apply font-semibold text-ink underline decoration-rule-field underline-offset-4 transition-colors hover:text-accent hover:decoration-accent;
   }
-  .mobile-link {
-    @apply flex min-h-12 items-center border-b border-line text-lg font-semibold;
-  }
-  .footer-link {
-    @apply inline-flex min-h-11 cursor-pointer items-center rounded-lg px-3 text-ink-muted transition-colors hover:bg-canvas hover:text-ink;
+  .link-btn {
+    @apply cursor-pointer text-ink underline decoration-rule-field underline-offset-2 hover:text-accent hover:decoration-accent;
     font: inherit;
-    font-weight: 500;
     background: none;
     border: 0;
+    padding: 0;
   }
 
-  /* Типографика секций */
-  .eyebrow {
-    @apply text-sm font-bold uppercase tracking-[0.08em] text-accent-dark;
+  /* ── Шапка ── */
+  .site-header {
+    @apply sticky top-0 z-50 border-b border-rule bg-paper/95 backdrop-blur-sm;
   }
-  .eyebrow-light {
-    @apply text-sm font-bold uppercase tracking-[0.08em] text-sky-300;
+  .header-row {
+    @apply flex h-16 items-center gap-2;
   }
-  .section-title {
-    @apply mt-3 text-balance text-3xl font-extrabold tracking-tight sm:text-4xl;
+  .wordmark {
+    @apply whitespace-nowrap font-serif text-lg font-semibold tracking-tight text-ink sm:text-xl;
+  }
+  .wordmark span {
+    @apply font-normal text-ink-muted;
+  }
+  a.wordmark {
+    @apply inline-flex min-h-11 items-center gap-[0.3em];
+  }
+  .primary-nav {
+    @apply ml-auto hidden items-center lg:flex;
+  }
+  .nav-link {
+    @apply inline-flex min-h-11 items-center px-3 text-[0.9375rem] text-ink-muted underline-offset-[6px] transition-colors hover:text-ink hover:underline;
+  }
+  .lang-switch {
+    @apply ml-auto flex items-center lg:ml-4;
+  }
+  .lang-btn {
+    @apply inline-flex min-h-11 min-w-11 items-center justify-center px-1 text-sm font-semibold tracking-wide text-ink-muted transition-colors hover:text-ink;
+  }
+  .lang-btn[aria-current="page"] {
+    @apply text-ink underline decoration-2 underline-offset-[6px];
+  }
+  .header-phone {
+    @apply ml-2 hidden min-h-11 items-center px-2 font-semibold text-ink hover:text-accent xl:inline-flex;
+  }
+  .mobile-menu {
+    @apply absolute inset-x-0 top-full max-h-[calc(100dvh-4rem)] overflow-y-auto border-b border-rule bg-paper lg:hidden;
+  }
+  .mobile-link {
+    @apply flex min-h-12 items-center border-b border-rule font-serif text-xl;
   }
 
-  /* Карточки услуг */
-  .card {
-    @apply rounded-card border border-line bg-white shadow-card;
+  /* ── Разделы ── */
+  main {
+    counter-reset: section;
   }
-  .price-label {
-    @apply block text-xs font-semibold uppercase tracking-[0.06em] text-ink-muted;
+  .section {
+    @apply py-section;
   }
-  .price {
-    @apply text-[1.75rem] font-extrabold leading-tight tracking-tight;
+  .section-deep {
+    @apply bg-paper-deep;
+  }
+  .sec-head {
+    @apply grid grid-cols-1 gap-x-6 gap-y-3 border-t border-ink pt-4 lg:col-span-12 lg:grid-cols-12;
+  }
+  .kicker {
+    @apply text-sm font-semibold uppercase tracking-[0.12em] text-ink-muted lg:col-span-3;
+  }
+  .kicker::before {
+    counter-increment: section;
+    content: counter(section, decimal-leading-zero) "\2003";
+    content: counter(section, decimal-leading-zero) "\2003" / "";
+    font-variant-numeric: tabular-nums;
+  }
+  .sec-head-main {
+    @apply lg:col-span-8 lg:col-start-4;
+  }
+  .sec-title {
+    @apply text-title;
+  }
+  .sec-lead {
+    @apply mt-4 max-w-measure text-lg text-ink-muted;
   }
 
-  /* FAQ: плавное раскрытие через grid-template-rows (без измерения высоты в JS) */
+  /* ── 1. Первый экран ── */
+  .hero {
+    counter-increment: section; /* первый экран — раздел 01, смета — 02 */
+    @apply pb-12 pt-8 sm:pt-12 lg:pb-20 lg:pt-16;
+  }
+  .hero-main {
+    @apply lg:col-span-8;
+  }
+  .hero-kicker {
+    @apply text-sm font-semibold uppercase tracking-[0.12em] text-ink-muted;
+  }
+  .hero-title {
+    @apply mt-4 text-display font-semibold sm:mt-5;
+  }
+  .hero-lead {
+    @apply mt-5 max-w-measure text-lg text-ink-muted sm:mt-6;
+  }
+  .hero-actions {
+    @apply mt-7 flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:gap-6;
+  }
+  .hero-media {
+    @apply mt-12 lg:col-span-4 lg:col-start-9 lg:mt-0 lg:self-end;
+  }
+  .hero-photo {
+    @apply border border-ink bg-paper-deep;
+  }
+  .specimen {
+    @apply hidden border border-ink bg-sheet p-6 sm:block;
+  }
+
+  /* ── Лист сметы (общий для образца, сметы и формы) ── */
+  .sheet {
+    @apply border border-ink bg-sheet p-5 sm:p-7;
+  }
+  .sheet-head {
+    @apply border-b-[3px] border-double border-ink pb-3 font-serif text-xl font-semibold;
+  }
+  .sheet-lines {
+    @apply mt-2;
+  }
+  .sheet-line {
+    @apply flex items-baseline gap-2 border-b border-rule py-2.5;
+  }
+  .sheet-item {
+    @apply min-w-0;
+  }
+  .leader {
+    @apply min-w-4 flex-1 translate-y-[-0.3em] border-b border-dotted border-rule-field;
+  }
+  .sheet-price {
+    @apply whitespace-nowrap font-semibold;
+  }
+  .sheet-empty {
+    @apply py-4 text-ink-muted;
+  }
+  .sheet-total {
+    @apply mt-3 flex items-baseline gap-2 border-t-2 border-ink pt-3 font-serif text-2xl font-semibold;
+  }
+  .sheet-total .num {
+    @apply whitespace-nowrap;
+  }
+  .sheet-note {
+    @apply mt-4 text-sm text-ink-muted;
+  }
+  .sheet-actions {
+    @apply mt-6 flex flex-wrap items-center gap-3;
+  }
+  .sheet-actions .btn {
+    @apply w-full sm:w-auto;
+  }
+
+  /* ── 2. Смета ── */
+  .est-fieldset {
+    @apply mt-10 min-w-0 lg:col-span-5 lg:col-start-4;
+  }
+  .est-list {
+    @apply border-t border-rule;
+  }
+  .est-option {
+    @apply relative grid grid-cols-[auto_1fr] gap-x-4 border-b border-rule px-1 py-4 transition-colors duration-fast;
+  }
+  .est-option:has(.est-check:checked) {
+    @apply bg-paper-deep;
+  }
+  .est-check {
+    @apply mt-1 h-5 w-5 cursor-pointer;
+  }
+  .est-label {
+    @apply flex cursor-pointer flex-wrap items-baseline justify-between gap-x-4 font-semibold;
+  }
+  /* Вся строка нажимается: метка растянута на строку (цель нажатия ≥ 44 px). */
+  .est-label::after {
+    content: "";
+    @apply absolute inset-0;
+  }
+  .est-title {
+    @apply font-serif text-lg;
+  }
+  .est-price {
+    @apply whitespace-nowrap;
+  }
+  .est-from {
+    @apply font-normal text-ink-muted;
+  }
+  .est-desc {
+    @apply col-start-2 mt-1 max-w-measure text-[0.9375rem] text-ink-muted;
+  }
+  .est-sheet {
+    @apply mt-10 self-start lg:sticky lg:top-24 lg:col-span-4 lg:col-start-9;
+  }
+  .est-sheet [data-estimate-total].is-updated {
+    animation: tick 250ms ease-out;
+  }
+  @keyframes tick {
+    from {
+      background-color: theme("colors.paper.deep");
+    }
+    to {
+      background-color: transparent;
+    }
+  }
+
+  /* ── 3. Первый визит ── */
+  .visit-list {
+    @apply mt-10 lg:col-span-9 lg:col-start-4;
+  }
+  .visit-step {
+    @apply grid gap-x-6 gap-y-2 border-t border-rule py-6 sm:grid-cols-[8rem_1fr];
+  }
+  .visit-step.has-photo {
+    @apply lg:grid-cols-[8rem_1fr_16rem];
+  }
+  .visit-time {
+    @apply font-serif text-xl font-semibold;
+  }
+  .visit-title {
+    @apply text-xl;
+  }
+  .visit-text {
+    @apply mt-1 max-w-measure text-ink-muted;
+  }
+  .visit-photo {
+    @apply border border-ink sm:col-start-2 lg:col-start-3 lg:row-start-1;
+  }
+
+  /* ── 4. Люди ── */
+  .team-list {
+    @apply mt-10 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:col-span-12 lg:grid-cols-4;
+  }
+  .person-photo {
+    @apply mb-4 border border-ink bg-paper-deep;
+  }
+  .person-name {
+    @apply text-xl;
+  }
+  .person-role {
+    @apply mt-1 font-semibold;
+  }
+  .person-quals {
+    @apply mt-1 text-[0.9375rem] text-ink-muted;
+  }
+  .person-note {
+    @apply mt-3 border-l-2 border-ink pl-3 font-serif;
+  }
+
+  /* ── 5. Обязательства ── */
+  .commit-list {
+    @apply mt-10 lg:col-span-9 lg:col-start-4;
+  }
+  .commit-row {
+    @apply grid gap-x-6 gap-y-1 border-t border-rule py-5 sm:grid-cols-[12rem_1fr];
+  }
+  .commit-term {
+    @apply font-serif text-xl font-semibold;
+  }
+  .commit-text {
+    @apply max-w-measure;
+  }
+
+  /* ── 6. Отзывы ── */
+  .quote-list {
+    @apply mt-10 grid gap-x-6 gap-y-8 md:grid-cols-2 lg:col-span-9 lg:col-start-4;
+  }
+  .quote {
+    @apply border-t border-ink pt-4;
+  }
+  .quote-text {
+    @apply font-serif text-lg;
+  }
+  .quote-by {
+    @apply mt-3 text-sm text-ink-muted;
+  }
+  .quote-by a {
+    @apply text-ink underline underline-offset-2 hover:text-accent;
+  }
+  .quote-name {
+    @apply font-semibold text-ink;
+  }
+
+  /* ── 7. Вопросы (плавное раскрытие через grid-template-rows, без измерений в JS) ── */
+  .faq-list {
+    @apply mt-6 border-b border-rule lg:col-span-8 lg:col-start-4;
+  }
+  .faq-list > div {
+    @apply border-t border-rule;
+  }
+  .faq-h {
+    @apply text-lg font-semibold;
+  }
   .faq-trigger {
-    @apply flex min-h-14 w-full items-center justify-between gap-4 py-4 text-left text-lg font-semibold;
+    @apply flex min-h-14 w-full items-center justify-between gap-4 py-4 text-left font-serif;
   }
-  .faq-chevron {
-    @apply text-accent-dark transition-transform duration-300;
+  .faq-chevron .plus-v {
+    transform-origin: center;
+    transition: transform 200ms ease;
   }
-  .faq-trigger[aria-expanded="true"] .faq-chevron {
-    transform: rotate(180deg);
+  .faq-trigger[aria-expanded="true"] .faq-chevron .plus-v {
+    transform: scaleY(0);
   }
   .faq-panel {
     display: grid;
     grid-template-rows: 0fr;
     visibility: hidden; /* закрытое содержимое не попадает в Tab и скринридер */
-    transition: grid-template-rows 0.3s ease, visibility 0s linear 0.3s;
+    transition: grid-template-rows 250ms ease, visibility 0s linear 250ms;
   }
   .faq-panel[data-open="true"] {
     grid-template-rows: 1fr;
     visibility: visible;
-    transition: grid-template-rows 0.3s ease, visibility 0s;
+    transition: grid-template-rows 250ms ease, visibility 0s;
   }
   .faq-panel-inner {
     min-height: 0;
     overflow: hidden;
   }
   .faq-panel-inner > p {
-    @apply max-w-prose pb-5 text-ink-muted;
+    @apply max-w-measure pb-5 text-ink-muted;
   }
 
-  /* Контакты */
-  .contact-row {
-    @apply flex gap-4;
+  /* ── 8. Запись и контакты ── */
+  .contact-info {
+    @apply mt-10 lg:col-span-4;
   }
-  .contact-icon {
-    @apply mt-1 text-accent-dark;
+  .contact-list > div {
+    @apply border-t border-rule py-4;
   }
-  .contact-label {
-    @apply text-xs font-semibold uppercase tracking-[0.06em] text-ink-muted;
+  .contact-list > div > dt {
+    @apply mb-1 text-sm font-semibold uppercase tracking-[0.12em] text-ink-muted;
   }
-  .contact-link {
-    @apply inline-flex min-h-11 items-center font-semibold underline decoration-slate-300 underline-offset-4 transition-colors hover:text-accent-dark hover:decoration-accent-dark;
+  .contact-phone {
+    @apply inline-flex min-h-11 items-center font-serif text-2xl font-semibold text-ink underline decoration-rule-field underline-offset-4 hover:text-accent hover:decoration-accent sm:text-3xl;
+  }
+  .contact-list .link {
+    @apply inline-flex min-h-11 items-center;
+  }
+  .hours-table {
+    @apply grid grid-cols-[auto_1fr] gap-x-6 gap-y-0.5;
+  }
+  .hours-table dt {
+    @apply text-ink-muted;
+  }
+  .contact-map:empty {
+    display: none;
+  }
+  .map-frame {
+    @apply mt-4 h-64 w-full border border-ink;
+  }
+  .booking-form {
+    @apply mt-10 self-start lg:col-span-7 lg:col-start-6;
   }
 
-  /* Форма */
   .label {
-    @apply mb-1.5 block text-sm font-semibold;
+    @apply mb-1.5 block font-semibold;
+  }
+  .req {
+    @apply text-danger;
   }
   .field {
-    @apply block min-h-12 w-full rounded-xl border border-slate-500 bg-white px-4 py-3 text-base text-ink placeholder:text-slate-500;
+    @apply block min-h-12 w-full rounded-[2px] border border-rule-field bg-sheet px-4 py-3 text-base text-ink placeholder:text-ink-muted/80;
   }
   textarea.field {
     @apply resize-y;
   }
   .field[aria-invalid="true"] {
-    @apply border-red-700 ring-1 ring-red-700;
+    @apply border-danger ring-1 ring-danger;
   }
   .field-error {
-    @apply mt-1.5 text-sm font-medium text-red-700;
+    @apply mt-1.5 text-sm font-medium text-danger;
+  }
+  .check-list {
+    @apply grid gap-x-6 sm:grid-cols-2;
+  }
+  .check {
+    @apply flex min-h-11 cursor-pointer items-center gap-3;
+  }
+  .check input {
+    @apply h-5 w-5 shrink-0 cursor-pointer;
+  }
+  .form-total {
+    @apply mt-3 border-t border-rule pt-3 font-serif text-lg font-semibold;
   }
   .hp {
     position: absolute;
@@ -188,22 +500,14 @@
     height: 1px;
     overflow: hidden;
   }
-  .link-btn {
-    @apply cursor-pointer font-medium text-accent-dark underline underline-offset-2 hover:text-[#075985];
-    font: inherit;
-    font-weight: 500;
-    background: none;
-    border: 0;
-    padding: 0;
-  }
   .form-status {
-    @apply rounded-xl border px-4 py-3 text-[0.9375rem] font-medium;
+    @apply border-l-4 bg-paper px-4 py-3 font-medium;
   }
   .form-status[data-state="success"] {
-    @apply border-emerald-300 bg-emerald-50 text-emerald-900;
+    @apply border-ok text-ok;
   }
   .form-status[data-state="error"] {
-    @apply border-red-300 bg-red-50 text-red-900;
+    @apply border-danger text-danger;
   }
   .form-status a {
     @apply font-semibold underline underline-offset-2;
@@ -212,62 +516,58 @@
     @apply h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white;
   }
 
-  /* Модальное окно политики (нативный <dialog>) */
+  /* ── Статус «Открыто сейчас»: строка текста с точкой, не плашка ── */
+  .open-status {
+    @apply inline-flex items-center gap-2 text-[0.9375rem] font-semibold;
+  }
+  .open-status::before {
+    content: "";
+    @apply h-2 w-2 shrink-0 rounded-full;
+  }
+  .open-status[data-state="open"] {
+    @apply text-ok;
+  }
+  .open-status[data-state="open"]::before {
+    @apply bg-ok;
+  }
+  .open-status[data-state="closed"] {
+    @apply text-ink-muted;
+  }
+  .open-status[data-state="closed"]::before {
+    @apply border border-ink-muted;
+  }
+  .open-status[hidden] {
+    display: none;
+  }
+
+  /* ── Подвал, окно политики, согласие, нижняя панель ── */
+  .site-footer {
+    @apply border-t border-ink pb-28 pt-10 sm:pb-12;
+  }
+  .footer-link {
+    @apply inline-flex min-h-11 cursor-pointer items-center px-2.5 text-ink-muted transition-colors hover:text-ink hover:underline;
+    font: inherit;
+    background: none;
+    border: 0;
+  }
   .privacy-dialog {
-    @apply overflow-y-auto rounded-card border-0 bg-white p-0 text-ink shadow-2xl;
+    @apply overflow-y-auto border border-ink bg-sheet p-0 text-ink;
     width: min(40rem, calc(100% - 2rem));
     max-height: calc(100dvh - 2rem);
   }
   .privacy-dialog::backdrop {
-    background: rgb(15 23 42 / 0.6);
+    background: rgb(20 35 31 / 0.55);
   }
-
-  /* Плавающая кнопка WhatsApp */
-  .lang-switch {
-    @apply inline-flex items-center rounded-lg border border-line bg-white p-0.5;
-  }
-  .lang-btn {
-    @apply inline-flex min-h-9 min-w-10 items-center justify-center rounded-md px-2 text-sm font-semibold text-ink-muted transition-colors hover:text-ink;
-  }
-  .lang-btn[aria-pressed="true"] {
-    @apply bg-accent-soft text-accent-dark;
-  }
-
-  .open-badge {
-    @apply inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm font-semibold;
-  }
-  .open-badge::before {
-    content: "";
-    @apply h-2 w-2 rounded-full;
-  }
-  .open-badge[data-state="open"] {
-    @apply border-emerald-200 bg-emerald-50 text-emerald-900;
-  }
-  .open-badge[data-state="open"]::before {
-    @apply bg-emerald-600;
-  }
-  .open-badge[data-state="closed"] {
-    @apply border-line bg-white text-ink-muted;
-  }
-  .open-badge[data-state="closed"]::before {
-    @apply bg-slate-400;
-  }
-  .open-badge[hidden] {
-    display: none;
-  }
-
-  /* Нижняя панель на телефоне; на планшете и выше скрыта (там есть кнопки в шапке). */
   .action-bar {
-    @apply fixed inset-x-0 bottom-0 z-40 grid grid-cols-3 gap-2 border-t border-line bg-canvas/95 px-3 pt-2 backdrop-blur sm:hidden;
+    @apply fixed inset-x-0 bottom-0 z-40 grid grid-cols-3 gap-2 border-t border-ink bg-paper px-3 pt-2 sm:hidden;
     padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
   }
   .action-bar .btn {
-    @apply px-2;
+    @apply min-h-12 gap-1.5 px-2 text-[0.9375rem];
   }
-
   .consent-banner {
-    @apply fixed inset-x-3 z-50 mx-auto flex max-w-2xl flex-col gap-3 rounded-card border border-line bg-white p-4 text-sm shadow-card sm:flex-row sm:items-center sm:justify-between;
-    bottom: calc(4.5rem + env(safe-area-inset-bottom));
+    @apply fixed inset-x-3 z-50 mx-auto flex max-w-2xl flex-col gap-3 border border-ink bg-sheet p-4 text-[0.9375rem] sm:flex-row sm:items-center sm:justify-between;
+    bottom: calc(4.75rem + env(safe-area-inset-bottom));
   }
   .consent-banner[hidden] {
     display: none;
@@ -278,11 +578,26 @@
     }
   }
   .consent-banner .btn {
-    @apply min-h-10 px-4 py-2 text-sm;
+    @apply min-h-11 px-4 py-2;
   }
 }
 
-/* ───────────── Движение ───────────── */
+/* ───────────── Движение: только появление разделов и обновление сметы, 150–300 мс ─────────────
+   Без JS (нет класса .js) и при reduced motion всё видно сразу. */
+@media (prefers-reduced-motion: no-preference) {
+  .js .reveal {
+    opacity: 0;
+    transform: translateY(0.75rem);
+    transition:
+      opacity 250ms ease-out,
+      transform 250ms ease-out;
+  }
+  .js .reveal.is-visible {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

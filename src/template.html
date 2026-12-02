@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <!-- ШАБЛОН СТРАНИЦЫ. Собирается для каждого языка из SITE.locales в /<язык>/index.html
+         (build/html-template.js). Тексты из src/i18n/*.js, данные из src/site.config.js.
+         Токены в двойных фигурных скобках (t, v, block, jsonld) описаны в build/render-template.js. -->
+    <title>{{t meta.title}}</title>
+    <meta name="description" content="{{t meta.description}}" />
+    <link rel="canonical" href="{{v pageUrl}}" />
+{{block hreflang}}
+    <meta name="theme-color" content="#F6F3EC" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script>document.documentElement.classList.add("js");</script>
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="{{v name}}" />
+    <meta property="og:locale" content="{{v ogLocale}}" />
+    <meta property="og:title" content="{{t meta.ogTitle}}" />
+    <meta property="og:description" content="{{t meta.ogDescription}}" />
+    <meta property="og:url" content="{{v pageUrl}}" />
+    <meta property="og:image" content="{{v ogImage}}" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="{{t meta.ogAlt}}" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <script type="application/ld+json">
+{{jsonld}}
+    </script>
+  </head>
+
+  <body>
+    <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
+      <symbol id="i-phone" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><line x1="4" x2="20" y1="8" y2="8"/><line x1="4" x2="20" y1="16" y2="16"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path class="plus-v" d="M12 5v14"/></symbol>
+      <symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
+    </svg>
+
+    <a href="#main" class="skip-link">{{t ui.skip}}</a>
+
+    <!-- ===== ШАПКА ===== -->
+    <header class="site-header">
+      <div class="wrap header-row">
+        <a href="#top" class="wordmark" aria-label="{{t ui.homeAria}}">{{v brandMain}} <span>{{v brandSub}}</span></a>
+
+        <nav class="primary-nav" aria-label="{{t ui.primaryNav}}">{{block navPrimary}}</nav>
+
+        <div class="lang-switch" role="group" aria-label="{{t ui.language}}">{{block langswitch}}</div>
+
+        <a href="tel:{{v phoneE164}}" class="header-phone num" data-track="call">{{v phoneDisplay}}</a>
+
+        <button type="button" id="menu-toggle" class="icon-btn lg:hidden" aria-expanded="false" aria-controls="mobile-menu" aria-label="{{t ui.menuOpen}}" data-label-open="{{t ui.menuOpen}}" data-label-close="{{t ui.menuClose}}">
+          <svg class="icon" data-icon-open aria-hidden="true"><use href="#i-menu" /></svg>
+          <svg class="icon hidden" data-icon-close aria-hidden="true"><use href="#i-x" /></svg>
+        </button>
+      </div>
+
+      <div id="mobile-menu" class="mobile-menu" hidden>
+        <nav class="wrap flex flex-col py-2" aria-label="{{t ui.mobileNav}}">
+          {{block navMobile}}
+          <div class="grid gap-3 py-5 sm:grid-cols-2">
+            <a href="#contact" data-focus="#lead-name" class="btn btn-primary">{{t ui.book}}</a>
+            <a href="{{v waUrl}}" target="_blank" rel="noopener noreferrer" class="btn btn-quiet" data-track="whatsapp">
+              <svg class="icon" aria-hidden="true"><use href="#i-chat" /></svg>
+              <span>{{t ui.whatsapp}}</span>
+            </a>
+          </div>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main">
+      <!-- ===== 1. ПЕРВЫЙ ЭКРАН: обещание, одно фото, одно действие, статус «открыто» ===== -->
+      <section id="top" class="hero" aria-labelledby="hero-title">
+        <div class="wrap grid-page">
+          <div class="hero-main">
+            <p class="hero-kicker">{{t hero.kicker}}</p>
+            <h1 id="hero-title" class="hero-title">{{t hero.title}}</h1>
+            <p class="hero-lead">{{t hero.lead}}</p>
+            <div class="hero-actions">
+              <a href="#estimate" data-focus="[data-estimate-option]" class="btn btn-primary btn-lg">
+                {{t hero.cta}}
+                <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg>
+              </a>
+              <p class="open-status" data-open-status hidden></p>
+            </div>
+          </div>
+          <div class="hero-media">{{block heroMedia}}</div>
+        </div>
+      </section>
+
+      <!-- ===== 2. СМЕТА: выбор процедур → лист с ценами «от» и итогом ===== -->
+      <section id="estimate" class="section reveal" aria-labelledby="estimate-title">
+        <div class="wrap grid-page">
+          <header class="sec-head">
+            <p class="kicker">{{t estimate.kicker}}</p>
+            <div class="sec-head-main">
+              <h2 id="estimate-title" class="sec-title">{{t estimate.title}}</h2>
+              <p class="sec-lead">{{t estimate.lead}}</p>
+            </div>
+          </header>
+
+          <fieldset class="est-fieldset">
+            <legend class="sr-only">{{t estimate.legend}}</legend>
+            <ul class="est-list" role="list">
+{{block estimateOptions}}
+            </ul>
+          </fieldset>
+
+          <div class="sheet est-sheet" id="estimate-sheet">
+            <h3 class="sheet-head">{{t estimate.sheetTitle}}</h3>
+            <div data-estimate-sheet>{{block estimateSheet}}</div>
+            <p class="sheet-note">{{block estimateNote}}</p>
+            <div class="sheet-actions">
+              <a href="#contact" data-focus="#lead-name" class="btn btn-primary" data-estimate-book>{{t estimate.book}}</a>
+              <button type="button" class="btn-text" data-estimate-clear hidden>{{t estimate.clear}}</button>
+            </div>
+          </div>
+          <p id="estimate-live" class="sr-only" aria-live="polite" aria-atomic="true"></p>
+        </div>
+      </section>
+
+      <!-- ===== 3. ПЕРВЫЙ ВИЗИТ: 60 минут по шагам ===== -->
+      <section id="visit" class="section section-deep reveal" aria-labelledby="visit-title">
+        <div class="wrap grid-page">
+          <header class="sec-head">
+            <p class="kicker">{{t visit.kicker}}</p>
+            <div class="sec-head-main">
+              <h2 id="visit-title" class="sec-title">{{t visit.title}}</h2>
+              <p class="sec-lead">{{t visit.lead}}</p>
+            </div>
+          </header>
+          <ol class="visit-list" role="list">
+{{block visit}}
+          </ol>
+        </div>
+      </section>
+
+      <!-- ===== 4. ЛЮДИ: только если SITE.team не пуст ===== -->
+      {{block team}}
+
+      <!-- ===== 5. ОБЯЗАТЕЛЬСТВА ===== -->
+      <section id="commitments" class="section reveal" aria-labelledby="commitments-title">
+        <div class="wrap grid-page">
+          <header class="sec-head">
+            <p class="kicker">{{t commitments.kicker}}</p>
+            <div class="sec-head-main">
+              <h2 id="commitments-title" class="sec-title">{{t commitments.title}}</h2>
+              <p class="sec-lead">{{t commitments.lead}}</p>
+            </div>
+          </header>
+          <dl class="commit-list">
+{{block commitments}}
+          </dl>
+        </div>
+      </section>
+
+      <!-- ===== 6. ОТЗЫВЫ: только реальные, со ссылкой на источник ===== -->
+      {{block reviews}}
+
+      <!-- ===== 7. ВОПРОСЫ ===== -->
+      <section id="faq" class="section reveal" aria-labelledby="faq-title">
+        <div class="wrap grid-page">
+          <header class="sec-head">
+            <p class="kicker">{{t faq.kicker}}</p>
+            <div class="sec-head-main">
+              <h2 id="faq-title" class="sec-title">{{t faq.title}}</h2>
+            </div>
+          </header>
+          <div class="faq-list" data-accordion>
+{{block faq}}
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== 8. ЗАПИСЬ И КОНТАКТЫ ===== -->
+      <section id="contact" class="section section-deep" aria-labelledby="contact-title">
+        <div class="wrap grid-page">
+          <header class="sec-head">
+            <p class="kicker">{{t contact.kicker}}</p>
+            <div class="sec-head-main">
+              <h2 id="contact-title" class="sec-title">{{t contact.title}}</h2>
+              <p class="sec-lead">{{t contact.lead}}</p>
+            </div>
+          </header>
+
+          <div class="contact-info">
+            <dl class="contact-list">
+              <div>
+                <dt>{{t contact.phone}}</dt>
+                <dd><a class="contact-phone num" href="tel:{{v phoneE164}}" data-track="call">{{v phoneDisplay}}</a></dd>
+              </div>
+              <div>
+                <dt>{{t contact.whatsapp}}</dt>
+                <dd><a class="link" href="{{v waUrl}}" target="_blank" rel="noopener noreferrer" data-track="whatsapp">{{t contact.whatsappLink}}</a></dd>
+              </div>
+              <div>
+                <dt>{{t contact.hours}}</dt>
+                <dd>
+                  <p class="open-status mb-2" data-open-status hidden></p>
+                  <dl class="hours-table">{{block hours}}</dl>
+                </dd>
+              </div>
+              <div>
+                <dt>{{t contact.address}}</dt>
+                <dd>
+                  <address class="not-italic">{{v addressLine}}</address>
+                  <a class="link mt-1 inline-flex items-center gap-1.5" href="{{v mapLink}}" target="_blank" rel="noopener noreferrer" data-track="map">
+                    {{t contact.mapOpen}}<svg class="icon h-4 w-4" aria-hidden="true"><use href="#i-external" /></svg>
+                  </a>
+                </dd>
+              </div>
+              <div>
+                <dt>{{t contact.social}}</dt>
+                <dd class="flex flex-wrap gap-x-5">
+                  <a class="link" href="{{v telegramUrl}}" target="_blank" rel="noopener noreferrer">{{t contact.telegramLabel}}</a>
+                  <a class="link" href="{{v instagramUrl}}" target="_blank" rel="noopener noreferrer">{{t contact.instagramLabel}}</a>
+                </dd>
+              </div>
+            </dl>
+            <!-- Карта: iframe только если задан SITE.mapEmbedUrl; ссылка выше есть всегда. -->
+            <div id="map" class="contact-map">{{block map}}</div>
+          </div>
+
+          <form id="lead-form" class="sheet booking-form" novalidate aria-labelledby="form-title" data-country="{{v country}}">
+            <h3 id="form-title" class="sheet-head">{{t form.title}}</h3>
+            <p class="text-ink-muted">{{t form.lead}}</p>
+
+            <div class="mt-6 grid gap-6">
+              <div>
+                <label class="label" for="lead-name">{{t form.name}} <span class="req" aria-hidden="true">*</span></label>
+                <input class="field" id="lead-name" name="name" type="text" autocomplete="name" required aria-required="true" aria-describedby="lead-name-error" maxlength="80" placeholder="{{t form.namePlaceholder}}" />
+                <p class="field-error" id="lead-name-error" hidden></p>
+              </div>
+              <div>
+                <label class="label" for="lead-phone">{{t form.phone}} <span class="req" aria-hidden="true">*</span></label>
+                <input class="field num" id="lead-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" required aria-required="true" aria-describedby="lead-phone-error" maxlength="20" placeholder="{{v phonePlaceholder}}" />
+                <p class="field-error" id="lead-phone-error" hidden></p>
+              </div>
+              <fieldset aria-describedby="lead-services-hint">
+                <legend class="label">{{t form.services}} <span class="font-normal text-ink-muted">{{t form.optional}}</span></legend>
+                <p class="mb-2 text-sm text-ink-muted" id="lead-services-hint">{{t form.servicesHint}}</p>
+                <ul class="check-list" role="list">{{block formServices}}</ul>
+                <p class="form-total num" data-form-total hidden></p>
+              </fieldset>
+              <div>
+                <label class="label" for="lead-notes">{{t form.notes}} <span class="font-normal text-ink-muted">{{t form.optional}}</span></label>
+                <textarea class="field" id="lead-notes" name="notes" rows="3" maxlength="800" placeholder="{{t form.notesPlaceholder}}"></textarea>
+              </div>
+
+              <!-- Honeypot: людям не виден, боты часто заполняют. -->
+              <div class="hp" aria-hidden="true">
+                <label>Website <input type="text" name="website" tabindex="-1" autocomplete="off" /></label>
+              </div>
+
+              <p class="text-sm text-ink-muted">
+                {{t form.consentPre}}
+                <button type="button" class="link-btn" data-open-privacy>{{t footer.privacy}}</button>.
+              </p>
+
+              <div id="form-status" class="form-status" role="status" aria-live="polite" tabindex="-1" hidden></div>
+
+              <button type="submit" class="btn btn-primary btn-lg" id="lead-submit">
+                <span class="spinner" data-spinner hidden aria-hidden="true"></span>
+                <span data-submit-label data-label-idle="{{t form.submit}}" data-label-busy="{{t form.sending}}">{{t form.submit}}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <!-- ===== ПОДВАЛ ===== -->
+    <footer class="site-footer">
+      <div class="wrap flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
+        <div>
+          <p class="wordmark">{{v brandMain}} <span>{{v brandSub}}</span></p>
+          <p class="mt-2 text-sm text-ink-muted">{{v addressLine}}</p>
+          <p class="mt-3 text-sm text-ink-muted">&copy; {{v year}} {{v name}}. {{t footer.rights}}</p>
+        </div>
+        <nav aria-label="{{t ui.footerNav}}" class="flex flex-wrap items-center gap-x-1 gap-y-1 text-sm">
+          <a class="footer-link num" href="tel:{{v phoneE164}}" data-track="call">{{v phoneDisplay}}</a>
+          <a class="footer-link" href="{{v waUrl}}" target="_blank" rel="noopener noreferrer" data-track="whatsapp">WhatsApp</a>
+          <a class="footer-link" href="{{v telegramUrl}}" target="_blank" rel="noopener noreferrer">Telegram</a>
+          <a class="footer-link" href="{{v instagramUrl}}" target="_blank" rel="noopener noreferrer">Instagram</a>
+          <button type="button" class="footer-link" data-open-privacy>{{t footer.privacy}}</button>
+          <button type="button" class="footer-link" data-open-consent hidden>{{t footer.cookies}}</button>
+        </nav>
+      </div>
+    </footer>
+
+    <!-- Политика конфиденциальности (нативный <dialog>). Текст-заготовка: покажите юристу перед запуском. -->
+    <dialog id="privacy-dialog" class="privacy-dialog" aria-labelledby="privacy-title">
+      <div class="flex items-start justify-between gap-4 border-b border-rule p-5 sm:p-6">
+        <h2 id="privacy-title" class="text-2xl">{{t privacy.title}}</h2>
+        <button type="button" class="icon-btn -mr-2 -mt-1" data-close-privacy aria-label="{{t privacy.closeAria}}">
+          <svg class="icon" aria-hidden="true"><use href="#i-x" /></svg>
+        </button>
+      </div>
+      <div class="space-y-4 p-5 text-ink-muted sm:p-6">
+{{block privacy}}
+      </div>
+      <div class="border-t border-rule p-5 sm:px-6">
+        <button type="button" class="btn btn-primary w-full sm:w-auto" data-close-privacy>{{t privacy.close}}</button>
+      </div>
+    </dialog>
+
+    <!-- ===== Баннер согласия на аналитику (показывается, только если в SITE.analytics есть ID) ===== -->
+    <div id="consent" class="consent-banner" role="region" aria-label="{{t consent.aria}}" hidden>
+      <p>{{t consent.text}}</p>
+      <div class="flex gap-2">
+        <button type="button" class="btn btn-quiet" data-consent="denied">{{t consent.decline}}</button>
+        <button type="button" class="btn btn-primary" data-consent="granted">{{t consent.accept}}</button>
+      </div>
+    </div>
+
+    <!-- ===== Нижняя панель быстрых действий (только на телефоне) ===== -->
+    <nav class="action-bar" aria-label="{{t ui.quickContact}}">
+      <a href="tel:{{v phoneE164}}" class="btn btn-quiet" data-track="call">
+        <svg class="icon" aria-hidden="true"><use href="#i-phone" /></svg><span>{{t ui.call}}</span>
+      </a>
+      <a href="{{v waUrl}}" target="_blank" rel="noopener noreferrer" class="btn btn-quiet" data-track="whatsapp" aria-label="{{t ui.whatsappAria}}">
+        <svg class="icon" aria-hidden="true"><use href="#i-chat" /></svg><span>{{t ui.whatsapp}}</span>
+      </a>
+      <a href="#contact" data-focus="#lead-name" class="btn btn-primary">{{t ui.book}}</a>
+    </nav>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

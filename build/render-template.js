@@ -2,7 +2,7 @@
  * Подстановка токенов в index.html (чистая функция, работает в Node и в тестах).
  *   {{t ключ}}      перевод из словаря (экранируется)
  *   {{v имя}}       значение из siteValues() (экранируется)
- *   {{block имя}}   HTML-блок из src/blocks.js
+ *   {{block имя}}   HTML-блок из src/blocks.js (пустой блок — пустая строка)
  *   {{jsonld}}      JSON-LD для поисковиков
  * Неизвестный токен или ключ = ошибка сборки, а не молчаливая дыра на странице.
  */
@@ -15,7 +15,7 @@ const TOKEN = /\{\{\s*(t|v|block|jsonld)(?:\s+([\w.-]+))?\s*\}\}/g;
 /** @param {string} html @param {{locale?: string, site?: any}} [options] */
 export function renderTemplate(html, { locale, site } = {}) {
   const ctx = createContext(locale, site);
-  const values = siteValues(ctx.site);
+  const values = siteValues(ctx.site, ctx.locale);
   const out = html.replace(TOKEN, (_, kind, arg) => {
     if (kind === "jsonld") return jsonLd(ctx);
     if (!arg) throw new Error(`Токен {{${kind}}} без аргумента`);
