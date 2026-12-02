@@ -1,4 +1,4 @@
-import "@fontsource-variable/inter";
+import "./fonts.css";
 import "./style.css";
 
 import { SITE } from "./site.config.js";

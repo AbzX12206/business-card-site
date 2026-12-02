@@ -7,6 +7,7 @@
   html {
     scroll-padding-top: 5rem; /* высота sticky-шапки: якоря не прячутся под ней */
     -webkit-text-size-adjust: 100%;
+    font-size: 100%; /* 16 px; уважаем настройку браузера */
   }
   @media (prefers-reduced-motion: no-preference) {
     html {
@@ -17,14 +18,32 @@
     overflow: hidden;
   }
   body {
-    @apply overflow-x-clip bg-canvas font-sans text-ink antialiased;
+    @apply overflow-x-clip bg-paper font-sans text-base text-ink antialiased;
+    font-feature-settings: "kern", "liga";
+  }
+  @media (min-width: 1024px) {
+    body {
+      font-size: 1.0625rem; /* 17 px на десктопе */
+    }
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-serif font-semibold text-ink;
+    font-optical-sizing: auto;
+  }
+  /* Цифры одинаковой ширины: цены в столбик, часы, итог сметы. */
+  .num,
+  table,
+  time {
+    font-variant-numeric: tabular-nums lining-nums;
   }
   :focus-visible {
-    outline: 3px solid theme("colors.accent.dark");
-    outline-offset: 2px;
+    outline: 3px solid theme("colors.accent.DEFAULT");
+    outline-offset: 3px;
   }
   ::selection {
-    @apply bg-accent-dark text-white;
+    @apply bg-ink text-paper;
   }
 }
 
