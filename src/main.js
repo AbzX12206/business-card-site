@@ -22,8 +22,13 @@ const SIMULATED_DELAY_MS = 600;
 const REQUEST_TIMEOUT_MS = 10000;
 const LANG_KEY = "lang";
 
+/** @type {(selector: string, root?: ParentNode) => any} */
 const $ = (selector, root = document) => root.querySelector(selector);
+/** @type {(selector: string, root?: ParentNode) => any[]} */
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+/** Ближайший к цели события элемент по селектору (делегирование кликов). */
+const closest = (event, selector) =>
+  event.target instanceof Element ? /** @type {HTMLElement | null} */ (event.target.closest(selector)) : null;
 const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /* ═════════════ Язык ═════════════ */
@@ -86,7 +91,7 @@ function applyLocale(locale) {
 
 function initLanguage() {
   document.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-lang]");
+    const button = closest(event, "[data-lang]");
     if (!button) return;
     const locale = button.dataset.lang;
     if (!SITE.locales.includes(locale) || locale === state.ctx.locale) return;
@@ -150,7 +155,7 @@ function initMenu() {
 
   button.addEventListener("click", () => setOpen(menu.hidden));
   menu.addEventListener("click", (event) => {
-    if (event.target.closest("a")) setOpen(false);
+    if (closest(event, "a")) setOpen(false);
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && !menu.hidden) {
@@ -180,7 +185,7 @@ function scrollToTarget(target, focusSelector) {
 
 function initSmoothScroll() {
   document.addEventListener("click", (event) => {
-    const link = event.target.closest('a[href^="#"]');
+    const link = closest(event, 'a[href^="#"]');
     if (!link) return;
     const hash = link.getAttribute("href");
     if (!hash || hash === "#") return;
@@ -195,7 +200,7 @@ function initSmoothScroll() {
 /** «Select Service»: подставляет услугу (по id) в форму и прокручивает к ней. */
 function initServicePrefill() {
   document.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-service]");
+    const button = closest(event, "[data-service]");
     const select = $("#lead-service");
     const contact = $("#contact");
     if (!button || !select || !contact) return;
@@ -209,7 +214,7 @@ function initServicePrefill() {
 /** FAQ (делегирование: переживает перерисовку при смене языка). */
 function initAccordion() {
   document.addEventListener("click", (event) => {
-    const trigger = event.target.closest(".faq-trigger");
+    const trigger = closest(event, ".faq-trigger");
     if (!trigger) return;
     const panel = document.getElementById(trigger.getAttribute("aria-controls"));
     if (!panel) return;
@@ -219,7 +224,7 @@ function initAccordion() {
   });
 
   document.addEventListener("keydown", (event) => {
-    const trigger = event.target.closest?.(".faq-trigger");
+    const trigger = closest(event, ".faq-trigger");
     if (!trigger) return;
     const triggers = $$(".faq-trigger", trigger.closest("[data-accordion]"));
     const index = triggers.indexOf(trigger);
@@ -236,11 +241,11 @@ function initPrivacyDialog() {
   const root = document.documentElement;
 
   document.addEventListener("click", (event) => {
-    if (event.target.closest("[data-open-privacy]")) {
+    if (closest(event, "[data-open-privacy]")) {
       if (typeof dialog.showModal === "function") dialog.showModal();
       else dialog.setAttribute("open", "");
       root.classList.add("modal-open");
-    } else if (event.target.closest("[data-close-privacy]")) {
+    } else if (closest(event, "[data-close-privacy]")) {
       dialog.close();
     } else if (event.target === dialog) {
       dialog.close(); // клик по затемнению
@@ -264,16 +269,16 @@ function initAnalytics() {
   else if (consent === null) showBanner();
 
   document.addEventListener("click", (event) => {
-    const choice = event.target.closest("[data-consent]");
+    const choice = closest(event, "[data-consent]");
     if (choice) {
       setConsent(choice.dataset.consent);
       if (banner) banner.hidden = true;
       if (choice.dataset.consent === "granted") loadAnalytics(cfg);
       return;
     }
-    if (event.target.closest("[data-open-consent]")) showBanner();
+    if (closest(event, "[data-open-consent]")) showBanner();
 
-    const goal = event.target.closest("[data-track]")?.dataset.track;
+    const goal = closest(event, "[data-track]")?.dataset.track;
     if (goal) track(goal, cfg);
   });
 }

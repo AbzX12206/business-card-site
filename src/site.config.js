@@ -6,6 +6,7 @@
  * ВСЕ ЗНАЧЕНИЯ НИЖЕ: ДЕМО. Перед запуском замените и подтвердите с клиентом.
  */
 // В Node (тесты, серверная функция) import.meta.env нет: берём пустой объект.
+/** @type {Partial<ImportMetaEnv>} */
 const env = import.meta.env ?? {};
 
 export const SITE = {

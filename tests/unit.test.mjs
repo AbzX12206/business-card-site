@@ -176,6 +176,7 @@ test("аналитика: принимаются только валидные I
 /* ───── серверная функция ───── */
 const ENV = { TELEGRAM_BOT_TOKEN: "TOKEN", TELEGRAM_CHAT_ID: "42" };
 const good = { name: "Anna", phone: "+1 (555) 123-4567", service: "exam", notes: "hi", locale: "ru", pageUrl: "https://example.com/" };
+/** @param {any} body @param {{origin?: string, type?: string, method?: string, ip?: string, raw?: string}} [opts] */
 const req = (body, { origin = "https://example.com", type = "application/json", method = "POST", ip = "1.1.1.1", raw } = {}) =>
   new Request("https://example.com/api/lead", {
     method,

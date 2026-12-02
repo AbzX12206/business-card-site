@@ -12,6 +12,7 @@ import { escapeHtml } from "../src/lead.js";
 const safe = (s) => escapeHtml(s).replace(/"/g, "&quot;");
 const TOKEN = /\{\{\s*(t|v|block|jsonld)(?:\s+([\w.-]+))?\s*\}\}/g;
 
+/** @param {string} html @param {{locale?: string, site?: any}} [options] */
 export function renderTemplate(html, { locale, site } = {}) {
   const ctx = createContext(locale, site);
   const values = siteValues(ctx.site);

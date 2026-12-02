@@ -77,9 +77,10 @@ export const LIMITS = { name: 80, notes: 800, bodyBytes: 8 * 1024 };
 /**
  * @param {{name?: string, phone?: string, service?: string, notes?: string}} lead
  * @param {{country?: string, serviceIds?: string[]}} options
- * @returns {{name?: "name", phone?: "phone", service?: "service", notes?: "notes"}} коды ошибок; пустой объект = всё верно
+ * @returns {Record<string, string>} коды ошибок (name, phone, service, notes); пустой объект = всё верно
  */
 export function validateLead(lead, { country = "US", serviceIds } = {}) {
+  /** @type {Record<string, string>} */
   const errors = {};
   const name = String(lead.name ?? "").trim();
   if (name.length < 2 || name.length > LIMITS.name) errors.name = "name";

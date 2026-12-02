@@ -6,7 +6,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { rmSync } from "node:fs";
 
 const PORT = 4173;
-const npx = process.platform === "win32" ? "npx.cmd" : "npx";
+// vite запускаем напрямую через node: kill() тогда останавливает сам сервер, а не только обёртку npx.
+const VITE = "node_modules/vite/bin/vite.js";
 
 const run = (cmd, args, env = {}) => spawnSync(cmd, args, { stdio: "inherit", env: { ...process.env, ...env } });
 
@@ -26,8 +27,8 @@ async function waitFor(url, ms = 15000) {
 async function pass(mode, buildEnv) {
   const outDir = `dist-e2e-${mode}`;
   rmSync(outDir, { recursive: true, force: true });
-  if (run(npx, ["vite", "build", "--outDir", outDir], buildEnv).status !== 0) return 1;
-  const preview = spawn(npx, ["vite", "preview", "--outDir", outDir, "--port", String(PORT), "--strictPort"], { stdio: "inherit" });
+  if (run("node", [VITE, "build", "--outDir", outDir], buildEnv).status !== 0) return 1;
+  const preview = spawn("node", [VITE, "preview", "--outDir", outDir, "--port", String(PORT), "--strictPort"], { stdio: "inherit" });
   try {
     await waitFor(`http://localhost:${PORT}/`);
     return run("node", ["tests/e2e.mjs"], { BASE_URL: `http://localhost:${PORT}`, E2E_MODE: mode }).status ?? 1;

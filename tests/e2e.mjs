@@ -32,8 +32,9 @@ const assert = (cond, msg) => {
 };
 const eq = (a, b, msg) => assert(a === b, `${msg || "eq"}: ожидали ${JSON.stringify(b)}, получили ${JSON.stringify(a)}`);
 
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.PW_EXECUTABLE_PATH ? { executablePath: process.env.PW_EXECUTABLE_PATH } : {});
 
+/** @param {{time?: string, locale?: string, offline?: boolean}} [opts] */
 async function fresh({ time, locale = "en-US", offline = false } = {}) {
   const context = await browser.newContext({ locale, viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
@@ -114,6 +115,7 @@ if (MODE === "main") {
 
   await check("успех: POST /api/lead с id услуги, языком и без токенов; форма очищается", async () => {
     const { context, page } = await fresh();
+    /** @type {any} */
     let posted;
     await page.route("**/api/lead", async (route) => {
       posted = route.request().postDataJSON();
@@ -163,7 +165,7 @@ if (MODE === "main") {
     let requests = 0;
     await page.route("**/api/lead", (r) => (requests++, r.abort()));
     await fillValid(page);
-    await page.evaluate(() => (document.querySelector('input[name="website"]').value = "http://spam"));
+    await page.evaluate(() => (/** @type {HTMLInputElement} */ (document.querySelector('input[name="website"]')).value = "http://spam"));
     await page.click("#lead-submit");
     await page.waitForSelector('#form-status[data-state="success"]');
     eq(requests, 0);
@@ -188,9 +190,9 @@ if (MODE === "main") {
   await check("политика конфиденциальности: открывается и закрывается (Esc)", async () => {
     const { context, page } = await fresh();
     await page.click("footer [data-open-privacy]");
-    assert(await page.evaluate(() => document.getElementById("privacy-dialog").open));
+    assert(await page.evaluate(() => /** @type {HTMLDialogElement} */ (document.getElementById("privacy-dialog")).open));
     await page.keyboard.press("Escape");
-    assert(!(await page.evaluate(() => document.getElementById("privacy-dialog").open)));
+    assert(!(await page.evaluate(() => /** @type {HTMLDialogElement} */ (document.getElementById("privacy-dialog")).open)));
     await context.close();
   });
 
@@ -220,6 +222,7 @@ if (MODE === "main") {
 
   await check("отправка на русском: locale=ru в запросе, сообщение на русском", async () => {
     const { context, page } = await fresh({ locale: "ru-RU" });
+    /** @type {any} */
     let posted;
     await page.route("**/api/lead", async (route) => {
       posted = route.request().postDataJSON();
@@ -323,7 +326,7 @@ if (MODE === "analytics") {
     await page.waitForFunction(() => Array.isArray(window.dataLayer));
     assert(hits.some((u) => u.includes("id=G-TEST1234")));
     await page.click('footer a[href^="tel:"]', { modifiers: [] }).catch(() => {});
-    const events = await page.evaluate(() => window.dataLayer.map((a) => Array.from(a).join(":")));
+    const events = await page.evaluate(() => window.dataLayer.map((/** @type {any} */ a) => Array.from(a).join(":")));
     assert(events.some((e) => e.startsWith("config:G-TEST1234")), events.join(" | "));
     await page.reload();
     await page.waitForFunction(() => Array.isArray(window.dataLayer)); // загрузился сам, баннера нет
