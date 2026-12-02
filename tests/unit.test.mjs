@@ -4,7 +4,9 @@ import { readFileSync } from "node:fs";
 
 import { SITE } from "../src/site.config.js";
 import { dictionaries, createTranslator } from "../src/i18n/index.js";
-import { buildTelegramText, escapeHtml, formatPhone, getPhoneDigits, isValidPhone, validateLead } from "../src/lead.js";
+import { buildTelegramText, escapeHtml, formatPhone, getPhoneDigits, isValidPhone, isValidServiceList, validateLead } from "../src/lead.js";
+import { computeEstimate, formatEstimate, formatMoney, normalizeServiceIds, parseServicesParam } from "../src/estimate.js";
+import { buildOwnerMessage } from "../src/owner-message.js";
 import { buildHoursRows, describeStatus, getOpenStatus } from "../src/hours.js";
 import { activeProviders } from "../src/analytics.js";
 import { renderTemplate } from "../build/render-template.js";
@@ -38,26 +40,76 @@ test("KZ: маска, 8 и +7 равнозначны", () => {
 });
 
 test("validateLead: коды ошибок", () => {
-  const ok = { name: "Anna", phone: "+1 (555) 123-4567", service: "exam", notes: "" };
+  const ok = { name: "Anna", phone: "+1 (555) 123-4567", services: ["exam", "crowns"], notes: "" };
   const opts = { country: "US", serviceIds: SITE.services.map((s) => s.id) };
   assert.deepEqual(validateLead(ok, opts), {});
+  assert.deepEqual(validateLead({ ...ok, services: [] }, opts), {}); // «пока не знаю»
   assert.equal(validateLead({ ...ok, name: "A" }, opts).name, "name");
   assert.equal(validateLead({ ...ok, name: "x".repeat(81) }, opts).name, "name");
   assert.equal(validateLead({ ...ok, phone: "123" }, opts).phone, "phone");
-  assert.equal(validateLead({ ...ok, service: "hack" }, opts).service, "service");
+  assert.equal(validateLead({ ...ok, services: ["hack"] }, opts).services, "services");
   assert.equal(validateLead({ ...ok, notes: "x".repeat(801) }, opts).notes, "notes");
+});
+
+test("список услуг: массив строк из прайса, без повторов", () => {
+  const ids = SITE.services.map((s) => s.id);
+  assert.ok(isValidServiceList(["exam"], ids));
+  assert.ok(isValidServiceList([], ids));
+  assert.ok(!isValidServiceList("exam", ids));
+  assert.ok(!isValidServiceList(["exam", "exam"], ids));
+  assert.ok(!isValidServiceList([1], ids));
+  assert.ok(!isValidServiceList([{ id: "exam" }], ids));
+  assert.ok(!isValidServiceList(["exam", "__proto__"], ids));
 });
 
 test("Telegram-текст экранирует HTML и укладывается в лимит", () => {
   const text = buildTelegramText(
     { name: "<b>Eve</b>", phone: "+1 (555) 123-4567", notes: "a & b <script>", locale: "ru" },
-    { siteName: "S&S", serviceTitle: "Crowns", pageUrl: "javascript:alert(1)", timezone: "America/Chicago" },
+    { siteName: "S&S", estimate: { lines: [{ title: "<i>Crowns</i>", price: "$899" }], total: "$899" }, pageUrl: "javascript:alert(1)", timezone: "America/Chicago" },
   );
-  assert.ok(!text.includes("<script>") && !text.includes("<b>Eve"));
+  assert.ok(!text.includes("<script>") && !text.includes("<b>Eve") && !text.includes("<i>Crowns"));
   assert.ok(text.includes("&lt;b&gt;Eve"));
   assert.ok(!text.includes("javascript:"));
   assert.ok(buildTelegramText({ name: "x", phone: "y", notes: "z".repeat(9000) }, { siteName: "s" }).length <= 4096);
   assert.equal(escapeHtml("<&>"), "&lt;&amp;&gt;");
+});
+
+/* ───── смета ───── */
+test("смета: порядок прайса, без повторов и неизвестных, итог", () => {
+  assert.deepEqual(normalizeServiceIds(["crowns", "exam", "crowns", "nope", 5], SITE.services), ["exam", "crowns"]);
+  assert.deepEqual(normalizeServiceIds("exam", SITE.services), []);
+  const { items, total } = computeEstimate(["crowns", "exam"], SITE.services, dictionaries.en.services.items);
+  assert.deepEqual(items.map((i) => i.id), ["exam", "crowns"]);
+  assert.equal(items[0].title, "Exam & Cleaning");
+  assert.equal(total, 99 + 899);
+  assert.deepEqual(computeEstimate([], SITE.services), { items: [], total: 0 });
+});
+
+test("смета: формат денег по языку и параметр ?services=", () => {
+  assert.equal(formatMoney(2490, "en", "USD"), "$2,490");
+  assert.match(formatMoney(2490, "ru", "USD"), /2\s490\s\$/);
+  const est = formatEstimate(["exam", "crowns"], { services: SITE.services, titles: dictionaries.en.services.items, locale: "en", currency: "USD" });
+  assert.deepEqual(est, { lines: [{ title: "Exam & Cleaning", price: "$99" }, { title: "Crowns", price: "$899" }], total: "$998" });
+  assert.equal(formatEstimate([], { services: SITE.services, titles: {}, locale: "en", currency: "USD" }), null);
+  assert.deepEqual(parseServicesParam("crowns, exam,bogus", SITE.services), ["exam", "crowns"]);
+  assert.deepEqual(parseServicesParam(null, SITE.services), []);
+});
+
+test("сообщение владельцу: все услуги с ценой «от» и итог на языке владельца", () => {
+  const text = buildOwnerMessage({ name: "Anna", phone: "+1 (555) 123-4567", services: ["exam", "whitening"], locale: "ru" }, SITE, { now: new Date(0) });
+  assert.match(text, /Exam &amp; Cleaning — from \$99/);
+  assert.match(text, /Teeth Whitening — from \$249/);
+  assert.match(text, /Total:<\/b> from \$348/);
+  const ru = buildOwnerMessage({ name: "Anna", phone: "1", services: ["exam"] }, { ...SITE, ownerLocale: "ru" }, { now: new Date(0) });
+  assert.match(ru, /Смета \(предварительная\)/);
+  assert.match(buildOwnerMessage({ name: "A", phone: "1", services: [] }, SITE), /not chosen yet/);
+});
+
+test("ошибка телефона называет пример номера настроенной страны", () => {
+  assert.match(createTranslator("ru").tr("form.errorPhone"), /\+1 \(555\) 000-0000/);
+  const kz = { ...SITE, phone: { ...SITE.phone, country: "KZ" } };
+  assert.match(createTranslator("ru", kz).tr("form.errorPhone"), /\+7 \(700\) 000-00-00/);
+  assert.ok(!/US/.test(createTranslator("en", kz).tr("form.errorPhone")));
 });
 
 /* ───── часы работы (Austin, зима: UTC-6) ───── */
@@ -175,7 +227,7 @@ test("аналитика: принимаются только валидные I
 
 /* ───── серверная функция ───── */
 const ENV = { TELEGRAM_BOT_TOKEN: "TOKEN", TELEGRAM_CHAT_ID: "42" };
-const good = { name: "Anna", phone: "+1 (555) 123-4567", service: "exam", notes: "hi", locale: "ru", pageUrl: "https://example.com/" };
+const good = { name: "Anna", phone: "+1 (555) 123-4567", services: ["exam", "crowns"], notes: "hi", locale: "ru", pageUrl: "https://example.com/" };
 /** @param {any} body @param {{origin?: string, type?: string, method?: string, ip?: string, raw?: string}} [opts] */
 const req = (body, { origin = "https://example.com", type = "application/json", method = "POST", ip = "1.1.1.1", raw } = {}) =>
   new Request("https://example.com/api/lead", {
@@ -198,7 +250,24 @@ test("API: успех, токен остаётся на сервере, услу
   assert.ok(!JSON.stringify(answer).includes("TOKEN"));
   assert.ok(log[0].url.includes("/botTOKEN/sendMessage"));
   assert.equal(log[0].body.chat_id, "42");
-  assert.ok(log[0].body.text.includes("Exam & Cleaning".replace("&", "&amp;")));
+  assert.ok(log[0].body.text.includes("Exam &amp; Cleaning — from $99"));
+  assert.ok(log[0].body.text.includes("Crowns — from $899"));
+  assert.ok(log[0].body.text.includes("from $998"));
+});
+
+test("API: несколько услуг проверяются на сервере; старый формат service принимается", async () => {
+  const f = { fetchImpl: okFetch(), now: 7 };
+  const bad = async (services, ip) => (await handleLead(req({ ...good, services }, { ip }), ENV, f)).status;
+  assert.equal(await bad(["exam", "hack"], "5.5.5.1"), 400);
+  assert.equal(await bad("exam", "5.5.5.2"), 400);
+  assert.equal(await bad(["exam", "exam"], "5.5.5.3"), 400);
+  assert.equal(await bad(Array(50).fill("exam"), "5.5.5.4"), 400);
+  assert.equal(await bad([], "5.5.5.5"), 200);
+  const log = [];
+  const { services, ...legacy } = good;
+  const res = await handleLead(req({ ...legacy, service: "whitening" }, { ip: "5.5.5.6" }), ENV, { fetchImpl: okFetch(log), now: 7 });
+  assert.equal(res.status, 200);
+  assert.ok(log[0].body.text.includes("Teeth Whitening — from $249"));
 });
 
 test("API: отказы (метод, origin, тип, JSON, размер, валидация)", async () => {

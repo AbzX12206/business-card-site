@@ -3,18 +3,20 @@
  * по образцу en.js, импортируйте ниже и добавьте код в SITE.locales.
  */
 import { SITE } from "../site.config.js";
+import { getPhoneRule } from "../lead.js";
 import en from "./en.js";
 import ru from "./ru.js";
 
 export const dictionaries = { en, ru };
 
-/** Значения, доступные в любой строке словаря как {name}, {city}, {phone}… */
+/** Значения, доступные в любой строке словаря как {name}, {city}, {phone}, {phoneExample}… */
 export function globalVars(site = SITE) {
   return {
     name: site.name,
     city: site.address.city,
     region: site.address.region ?? "",
     phone: site.phone.display,
+    phoneExample: getPhoneRule(site.phone.country).placeholder,
     telegram: site.telegram ?? "",
     instagram: site.instagram ?? "",
   };

@@ -125,7 +125,7 @@ if (MODE === "main") {
     await page.click("#lead-submit");
     await page.waitForSelector('#form-status[data-state="success"]');
     assert((await page.textContent("#form-status")).includes("Anna"));
-    eq(posted.service, "whitening");
+    eq(JSON.stringify(posted.services), '["whitening"]');
     eq(posted.locale, "en");
     eq(posted.phone, "+1 (555) 123-4567");
     assert(!JSON.stringify(posted).toLowerCase().includes("token"));

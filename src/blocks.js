@@ -9,6 +9,7 @@ import { SITE } from "./site.config.js";
 import { createTranslator, interpolate, globalVars } from "./i18n/index.js";
 import { buildHoursRows } from "./hours.js";
 import { escapeHtml, getPhoneRule } from "./lead.js";
+import { formatMoney } from "./estimate.js";
 
 const esc = escapeHtml;
 const attr = (value) => escapeHtml(value).replace(/"/g, "&quot;");
@@ -19,9 +20,7 @@ export function createContext(locale, site = SITE) {
   return { site, locale: resolved, dict, tr, fmt: (text) => interpolate(text, vars) };
 }
 
-export function formatMoney(amount, locale, currency) {
-  return new Intl.NumberFormat(locale, { style: "currency", currency, maximumFractionDigits: 0 }).format(amount);
-}
+export { formatMoney };
 
 const safeHttpUrl = (value) => {
   try {

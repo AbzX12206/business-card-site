@@ -132,10 +132,22 @@ export default {
     success: "Thank you, {firstName}! We received your request and will call you back within one business day.",
     successAnon: "Thank you! We received your request and will call you back within one business day.",
     errorName: "Please enter your name (at least 2 characters).",
-    errorPhone: "Please enter a valid 10-digit US phone number, e.g. +1 (555) 000-0000.",
+    errorPhone: "Please enter the full phone number, e.g. {phoneExample}.",
     errorSend: "Sorry, we couldn't send your request. Please call or message us directly:",
     errorRate: "Too many requests in a row. Please try again in a few minutes, or contact us directly:",
     errorOffline: "It looks like you're offline. Please check your connection, or contact us directly:",
+  },
+
+  lead: {
+    title: "New website lead",
+    name: "Name",
+    phone: "Phone",
+    estimate: "Estimate (preliminary)",
+    from: "from",
+    total: "Total",
+    noServices: "Services: not chosen yet",
+    notes: "Notes",
+    language: "Site language",
   },
 
   status: {

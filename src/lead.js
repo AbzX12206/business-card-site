@@ -75,9 +75,9 @@ export function isValidPhone(value, country = "US") {
 export const LIMITS = { name: 80, notes: 800, bodyBytes: 8 * 1024 };
 
 /**
- * @param {{name?: string, phone?: string, service?: string, notes?: string}} lead
+ * @param {{name?: string, phone?: string, services?: unknown, notes?: string}} lead
  * @param {{country?: string, serviceIds?: string[]}} options
- * @returns {Record<string, string>} коды ошибок (name, phone, service, notes); пустой объект = всё верно
+ * @returns {Record<string, string>} коды ошибок (name, phone, services, notes); пустой объект = всё верно
  */
 export function validateLead(lead, { country = "US", serviceIds } = {}) {
   /** @type {Record<string, string>} */
@@ -85,9 +85,21 @@ export function validateLead(lead, { country = "US", serviceIds } = {}) {
   const name = String(lead.name ?? "").trim();
   if (name.length < 2 || name.length > LIMITS.name) errors.name = "name";
   if (!isValidPhone(lead.phone ?? "", country)) errors.phone = "phone";
-  if (lead.service && serviceIds && !serviceIds.includes(lead.service)) errors.service = "service";
+  if (!isValidServiceList(lead.services ?? [], serviceIds)) errors.services = "services";
   if (String(lead.notes ?? "").length > LIMITS.notes) errors.notes = "notes";
   return errors;
+}
+
+/**
+ * Список услуг заявки: массив строк, без повторов, каждая из прайса (если прайс передан).
+ * Пустой список допустим: «пока не знаю».
+ */
+export function isValidServiceList(services, serviceIds) {
+  if (!Array.isArray(services)) return false;
+  if (!services.every((id) => typeof id === "string" && id.length > 0 && id.length <= 40)) return false;
+  if (new Set(services).size !== services.length) return false;
+  if (serviceIds) return services.length <= serviceIds.length && services.every((id) => serviceIds.includes(id));
+  return services.length <= 50;
 }
 
 /* ═════════════ Сообщение в Telegram ═════════════ */
@@ -110,17 +122,44 @@ function safeHttpUrl(value) {
   }
 }
 
+/** Подписи сообщения владельцу. Берутся из словаря ownerLocale (dict.lead); здесь запасные английские. */
+export const DEFAULT_LEAD_LABELS = {
+  title: "New website lead",
+  name: "Name",
+  phone: "Phone",
+  estimate: "Estimate (preliminary)",
+  from: "from",
+  total: "Total",
+  noServices: "Services: not chosen yet",
+  notes: "Notes",
+  language: "Site language",
+};
+
 /**
- * @param {object} lead
- * @param {{siteName: string, serviceTitle?: string, pageUrl?: string, timezone?: string, now?: Date}} ctx
+ * @param {{name: string, phone: string, notes?: string, locale?: string}} lead
+ * @param {{
+ *   siteName: string,
+ *   estimate?: {lines: {title: string, price: string}[], total: string} | null,
+ *   labels?: Partial<typeof DEFAULT_LEAD_LABELS>,
+ *   pageUrl?: string, timezone?: string, now?: Date
+ * }} ctx
  */
-export function buildTelegramText(lead, { siteName, serviceTitle = "", pageUrl = "", timezone = "UTC", now = new Date() }) {
-  const lines = [`🔔 <b>New website lead</b> · ${escapeHtml(siteName)}`, ""];
-  lines.push(`👤 <b>Name:</b> ${escapeHtml(String(lead.name).trim())}`);
-  lines.push(`📞 <b>Phone:</b> ${escapeHtml(String(lead.phone).trim())}`);
-  if (serviceTitle) lines.push(`🛠 <b>Service:</b> ${escapeHtml(serviceTitle)}`);
-  if (lead.notes && String(lead.notes).trim()) lines.push(`💬 <b>Notes:</b>\n${escapeHtml(String(lead.notes).trim())}`);
-  if (lead.locale) lines.push(`🌐 <b>Site language:</b> ${escapeHtml(lead.locale)}`);
+export function buildTelegramText(lead, { siteName, estimate = null, labels = {}, pageUrl = "", timezone = "UTC", now = new Date() }) {
+  const l = { ...DEFAULT_LEAD_LABELS, ...labels };
+  const lines = [`🔔 <b>${escapeHtml(l.title)}</b> · ${escapeHtml(siteName)}`, ""];
+  lines.push(`👤 <b>${escapeHtml(l.name)}:</b> ${escapeHtml(String(lead.name).trim())}`);
+  lines.push(`📞 <b>${escapeHtml(l.phone)}:</b> ${escapeHtml(String(lead.phone).trim())}`);
+
+  if (estimate?.lines?.length) {
+    lines.push("", `🧾 <b>${escapeHtml(l.estimate)}:</b>`);
+    for (const item of estimate.lines) lines.push(`• ${escapeHtml(item.title)} — ${escapeHtml(l.from)} ${escapeHtml(item.price)}`);
+    lines.push(`<b>${escapeHtml(l.total)}:</b> ${escapeHtml(l.from)} ${escapeHtml(estimate.total)}`, "");
+  } else {
+    lines.push(`🧾 ${escapeHtml(l.noServices)}`);
+  }
+
+  if (lead.notes && String(lead.notes).trim()) lines.push(`💬 <b>${escapeHtml(l.notes)}:</b>\n${escapeHtml(String(lead.notes).trim())}`);
+  if (lead.locale) lines.push(`🌐 <b>${escapeHtml(l.language)}:</b> ${escapeHtml(lead.locale)}`);
 
   const page = safeHttpUrl(pageUrl);
   if (page) lines.push("", `🔗 ${escapeHtml(page)}`);

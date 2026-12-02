@@ -10,8 +10,8 @@
  *   Без обеих привязок лимит считается в памяти одного воркера: это только грубая защита.
  */
 import { SITE } from "../../src/site.config.js";
-import { createContext } from "../../src/blocks.js";
-import { LIMITS, buildTelegramText, validateLead } from "../../src/lead.js";
+import { LIMITS, validateLead } from "../../src/lead.js";
+import { buildOwnerMessage } from "../../src/owner-message.js";
 
 const MAX_PER_WINDOW = 5;
 const WINDOW_SECONDS = 600;
@@ -59,6 +59,17 @@ async function rateLimited(request, env, now) {
   return false;
 }
 
+/**
+ * Услуги из тела запроса. Формат v2: services: ["exam", "crowns"].
+ * Старый формат v1 (service: "exam") принимается, чтобы не терять заявки из закешированных страниц.
+ * Не массив и не строка → возвращаем как есть, валидация ответит 400.
+ */
+function readServices(body) {
+  if (body.services !== undefined) return body.services;
+  if (typeof body.service === "string") return body.service ? [body.service] : [];
+  return [];
+}
+
 /** Вынесено отдельно для тестов: принимает Request, возвращает Response. */
 export async function handleLead(request, env = {}, { fetchImpl = fetch, now = Date.now() } = {}) {
   if (request.method !== "POST") return json({ ok: false, error: "method" }, 405, { Allow: "POST" });
@@ -88,7 +99,7 @@ export async function handleLead(request, env = {}, { fetchImpl = fetch, now = D
   const lead = {
     name: typeof body.name === "string" ? body.name : "",
     phone: typeof body.phone === "string" ? body.phone : "",
-    service: typeof body.service === "string" ? body.service : "",
+    services: readServices(body),
     notes: typeof body.notes === "string" ? body.notes : "",
     locale: SITE.locales.includes(body.locale) ? body.locale : "",
   };
@@ -100,12 +111,8 @@ export async function handleLead(request, env = {}, { fetchImpl = fetch, now = D
     return json({ ok: false, error: "not-configured" }, 500);
   }
 
-  const owner = createContext(SITE.ownerLocale);
-  const text = buildTelegramText(lead, {
-    siteName: SITE.name,
-    serviceTitle: lead.service ? owner.dict.services.items[lead.service]?.title ?? "" : "",
+  const text = buildOwnerMessage(lead, SITE, {
     pageUrl: typeof body.pageUrl === "string" ? body.pageUrl : "",
-    timezone: SITE.timezone,
     now: new Date(now),
   });
 

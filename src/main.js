@@ -3,7 +3,8 @@ import "./style.css";
 
 import { SITE } from "./site.config.js";
 import { createContext, renderBlock } from "./blocks.js";
-import { buildTelegramText, formatPhone, validateLead } from "./lead.js";
+import { formatPhone, validateLead } from "./lead.js";
+import { buildOwnerMessage } from "./owner-message.js";
 import { describeStatus, getOpenStatus } from "./hours.js";
 import { getConsent, isConfigured, loadAnalytics, setConsent, track } from "./analytics.js";
 
@@ -315,16 +316,9 @@ async function sendLead(lead) {
 
   if (TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID) {
     // Владельцу сообщение приходит на ownerLocale, а не на языке посетителя.
-    const owner = createContext(SITE.ownerLocale);
-    const serviceTitle = lead.service ? owner.dict.services.items[lead.service]?.title ?? lead.service : "";
     const response = await postJson(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
       chat_id: TELEGRAM_CHAT_ID,
-      text: buildTelegramText(payload, {
-        siteName: SITE.name,
-        serviceTitle,
-        pageUrl: payload.pageUrl,
-        timezone: SITE.timezone,
-      }),
+      text: buildOwnerMessage(payload, SITE, { pageUrl: payload.pageUrl }),
       parse_mode: "HTML",
       disable_web_page_preview: true,
     });
@@ -430,7 +424,7 @@ function initForm() {
     const lead = {
       name: String(data.get("name") || ""),
       phone: String(data.get("phone") || ""),
-      service: String(data.get("service") || ""),
+      services: data.getAll("service").map(String).filter(Boolean),
       notes: String(data.get("notes") || ""),
     };
 
