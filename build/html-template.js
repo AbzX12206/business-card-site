@@ -24,8 +24,39 @@ export function htmlInputs(root, locales = SITE.locales) {
   return Object.fromEntries([["index", `${root}/index.html`], ...locales.map((code) => [code, `${root}/${code}/index.html`])]);
 }
 
-/** @returns {import("vite").Plugin} */
+/** Шрифт заголовка первого экрана для языка: preload убирает сдвиг вёрстки при подмене шрифта. */
+const HEADING_FONT_SUBSET = { en: "latin", ru: "cyrillic", kk: "cyrillic" };
+
+/** <link rel="preload"> для файла Literata нужного подмножества из собранного бандла. */
+export function fontPreload(locale, fileNames) {
+  const subset = HEADING_FONT_SUBSET[locale] ?? "latin";
+  const file = fileNames.find((f) => new RegExp(`literata-${subset}-wght-normal-[\\w-]+\\.woff2$`).test(f));
+  return file ? `<link rel="preload" href="/${file}" as="font" type="font/woff2" crossorigin />` : "";
+}
+
+/** @returns {import("vite").Plugin[]} */
 export default function htmlTemplate() {
+  return [templatePlugin(), preloadPlugin()];
+}
+
+/** После сборки: preload шрифта заголовка (имя файла с хешем известно только здесь). */
+function preloadPlugin() {
+  return {
+    name: "html-template:preload",
+    transformIndexHtml: {
+      order: /** @type {const} */ ("post"),
+      handler(html, ctx) {
+        const locale = localeFromPath(ctx.path);
+        if (!locale || !ctx.bundle) return html;
+        const link = fontPreload(locale, Object.keys(ctx.bundle));
+        return link ? html.replace("</title>", `</title>\n    ${link}`) : html;
+      },
+    },
+  };
+}
+
+/** @returns {import("vite").Plugin} */
+function templatePlugin() {
   return {
     name: "html-template",
     transformIndexHtml: {

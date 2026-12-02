@@ -14,7 +14,8 @@
     "test": "node --test tests/unit.test.mjs",
     "test:e2e": "node tests/run-e2e.mjs",
     "typecheck": "tsc -p jsconfig.json",
-    "images": "node scripts/images.mjs"
+    "images": "node scripts/images.mjs",
+    "check": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
