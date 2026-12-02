@@ -278,7 +278,7 @@
     @apply bg-paper-deep;
   }
   .est-check {
-    @apply mt-1 h-5 w-5 cursor-pointer;
+    @apply relative z-10 mt-1 h-5 w-5 cursor-pointer; /* над растянутой меткой строки */
   }
   .est-label {
     @apply flex cursor-pointer flex-wrap items-baseline justify-between gap-x-4 font-semibold;
