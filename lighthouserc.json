@@ -3,7 +3,7 @@
     "collect": {
       "startServerCommand": "node node_modules/vite/bin/vite.js preview --port 4173 --strictPort",
       "startServerReadyPattern": "Local",
-      "url": ["http://localhost:4173/en/", "http://localhost:4173/ru/"],
+      "url": ["http://localhost:4173/kk/", "http://localhost:4173/ru/"],
       "numberOfRuns": 3,
       "settings": { "formFactor": "mobile", "screenEmulation": { "mobile": true, "width": 360, "height": 740, "deviceScaleFactor": 2 } }
     },

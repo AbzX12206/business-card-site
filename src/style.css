@@ -100,6 +100,9 @@
   .btn-primary {
     @apply bg-accent text-white hover:bg-accent-hover;
   }
+  .btn-sm {
+    @apply min-h-11 px-4 py-2 text-sm;
+  }
   .btn-quiet {
     @apply border border-ink bg-transparent text-ink hover:bg-ink hover:text-paper;
   }
@@ -135,6 +138,12 @@
   }
   a.wordmark {
     @apply inline-flex min-h-11 items-center gap-[0.3em];
+  }
+  /* На узком телефоне в шапке только главное слово названия: «стоматология» не помещается рядом с ҚАЗ/РУС. */
+  @media (max-width: 399.98px) {
+    a.wordmark span {
+      display: none;
+    }
   }
   .primary-nav {
     @apply ml-auto hidden items-center lg:flex;
@@ -456,8 +465,15 @@
   .contact-map:empty {
     display: none;
   }
-  .map-frame {
-    @apply mt-4 h-64 w-full border border-ink;
+  .map-links {
+    @apply mt-3 flex flex-wrap gap-3;
+  }
+  /* Высота задана заранее: карта появляется без сдвига вёрстки (CLS). */
+  .map-canvas {
+    @apply mt-6 h-72 w-full border border-ink bg-paper-deep;
+  }
+  .map-canvas[hidden] {
+    display: none;
   }
   .booking-form {
     @apply mt-10 self-start lg:col-span-7 lg:col-start-6;
@@ -489,6 +505,24 @@
   }
   .check input {
     @apply h-5 w-5 shrink-0 cursor-pointer;
+  }
+  .consent-check {
+    @apply relative pl-8 text-sm leading-relaxed text-ink;
+  }
+  .consent-check input {
+    @apply absolute left-0 top-0.5 h-5 w-5 cursor-pointer;
+  }
+  .consent-check label {
+    @apply cursor-pointer;
+  }
+  .consent-check input[aria-invalid="true"] {
+    @apply outline outline-2 outline-offset-2 outline-danger;
+  }
+  .demo-strip {
+    @apply bg-ink px-4 py-2 text-center text-sm font-semibold text-paper;
+  }
+  .medical-warning {
+    @apply max-w-prose text-base font-semibold text-ink;
   }
   .form-total {
     @apply mt-3 border-t border-rule pt-3 font-serif text-lg font-semibold;

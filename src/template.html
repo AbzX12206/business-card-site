@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{v locale}}">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -41,10 +41,12 @@
       <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
       <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path class="plus-v" d="M12 5v14"/></symbol>
       <symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+      <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></symbol>
       <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
     </svg>
 
     <a href="#main" class="skip-link">{{t ui.skip}}</a>
+    {{block demo}}
 
     <!-- ===== ШАПКА ===== -->
     <header class="site-header">
@@ -194,13 +196,21 @@
 
           <div class="contact-info">
             <dl class="contact-list">
-              <div>
-                <dt>{{t contact.phone}}</dt>
-                <dd><a class="contact-phone num" href="tel:{{v phoneE164}}" data-track="call">{{v phoneDisplay}}</a></dd>
-              </div>
+              <!-- ТЗ: порядок связи — WhatsApp, телефон, Telegram, Instagram. -->
               <div>
                 <dt>{{t contact.whatsapp}}</dt>
-                <dd><a class="link" href="{{v waUrl}}" target="_blank" rel="noopener noreferrer" data-track="whatsapp">{{t contact.whatsappLink}}</a></dd>
+                <dd><a class="contact-phone" href="{{v waUrl}}" target="_blank" rel="noopener noreferrer" data-track="whatsapp">{{t contact.whatsappLink}}</a></dd>
+              </div>
+              <div>
+                <dt>{{t contact.phone}}</dt>
+                <dd><a class="link num" href="tel:{{v phoneE164}}" data-track="call">{{v phoneDisplay}}</a></dd>
+              </div>
+              <div>
+                <dt>{{t contact.social}}</dt>
+                <dd class="flex flex-wrap gap-x-5">
+                  <a class="link" href="{{v telegramUrl}}" target="_blank" rel="noopener noreferrer" data-track="telegram">{{t contact.telegramLabel}}</a>
+                  <a class="link" href="{{v instagramUrl}}" target="_blank" rel="noopener noreferrer" data-track="instagram">{{t contact.instagramLabel}}</a>
+                </dd>
               </div>
               <div>
                 <dt>{{t contact.hours}}</dt>
@@ -213,20 +223,11 @@
                 <dt>{{t contact.address}}</dt>
                 <dd>
                   <address class="not-italic">{{v addressLine}}</address>
-                  <a class="link mt-1 inline-flex items-center gap-1.5" href="{{v mapLink}}" target="_blank" rel="noopener noreferrer" data-track="map">
-                    {{t contact.mapOpen}}<svg class="icon h-4 w-4" aria-hidden="true"><use href="#i-external" /></svg>
-                  </a>
-                </dd>
-              </div>
-              <div>
-                <dt>{{t contact.social}}</dt>
-                <dd class="flex flex-wrap gap-x-5">
-                  <a class="link" href="{{v telegramUrl}}" target="_blank" rel="noopener noreferrer">{{t contact.telegramLabel}}</a>
-                  <a class="link" href="{{v instagramUrl}}" target="_blank" rel="noopener noreferrer">{{t contact.instagramLabel}}</a>
+                  {{block mapLinks}}
                 </dd>
               </div>
             </dl>
-            <!-- Карта: iframe только если задан SITE.mapEmbedUrl; ссылка выше есть всегда. -->
+            <!-- Карта 2ГИС (MapGL): только при заданном ключе, грузится при подходе к разделу; кнопки выше есть всегда. -->
             <div id="map" class="contact-map">{{block map}}</div>
           </div>
 
@@ -261,10 +262,15 @@
                 <label>Website <input type="text" name="website" tabindex="-1" autocomplete="off" /></label>
               </div>
 
-              <p class="text-sm text-ink-muted">
-                {{t form.consentPre}}
-                <button type="button" class="link-btn" data-open-privacy>{{t footer.privacy}}</button>.
-              </p>
+              <div>
+                <div class="consent-check">
+                  <input type="checkbox" id="lead-consent" name="consent" value="yes" required aria-required="true" aria-describedby="lead-consent-error" />
+                  <label for="lead-consent">{{t form.consent}}</label>
+                  <button type="button" class="link-btn" data-open-privacy>{{t form.consentLink}}</button>.
+                  <span class="req" aria-hidden="true">*</span>
+                </div>
+                <p class="field-error" id="lead-consent-error" hidden></p>
+              </div>
 
               <div id="form-status" class="form-status" role="status" aria-live="polite" tabindex="-1" hidden></div>
 
@@ -284,11 +290,13 @@
         <div>
           <p class="wordmark">{{v brandMain}} <span>{{v brandSub}}</span></p>
           <p class="mt-2 text-sm text-ink-muted">{{v addressLine}}</p>
+          <p class="medical-warning mt-4">{{t medical.warning}}</p>
+          <div class="mt-2 text-sm text-ink-muted">{{block license}}</div>
           <p class="mt-3 text-sm text-ink-muted">&copy; {{v year}} {{v name}}. {{t footer.rights}}</p>
         </div>
         <nav aria-label="{{t ui.footerNav}}" class="flex flex-wrap items-center gap-x-1 gap-y-1 text-sm">
-          <a class="footer-link num" href="tel:{{v phoneE164}}" data-track="call">{{v phoneDisplay}}</a>
           <a class="footer-link" href="{{v waUrl}}" target="_blank" rel="noopener noreferrer" data-track="whatsapp">WhatsApp</a>
+          <a class="footer-link num" href="tel:{{v phoneE164}}" data-track="call">{{v phoneDisplay}}</a>
           <a class="footer-link" href="{{v telegramUrl}}" target="_blank" rel="noopener noreferrer">Telegram</a>
           <a class="footer-link" href="{{v instagramUrl}}" target="_blank" rel="noopener noreferrer">Instagram</a>
           <button type="button" class="footer-link" data-open-privacy>{{t footer.privacy}}</button>
@@ -324,11 +332,11 @@
 
     <!-- ===== Нижняя панель быстрых действий (только на телефоне) ===== -->
     <nav class="action-bar" aria-label="{{t ui.quickContact}}">
-      <a href="tel:{{v phoneE164}}" class="btn btn-quiet" data-track="call">
-        <svg class="icon" aria-hidden="true"><use href="#i-phone" /></svg><span>{{t ui.call}}</span>
-      </a>
       <a href="{{v waUrl}}" target="_blank" rel="noopener noreferrer" class="btn btn-quiet" data-track="whatsapp" aria-label="{{t ui.whatsappAria}}">
         <svg class="icon" aria-hidden="true"><use href="#i-chat" /></svg><span>{{t ui.whatsapp}}</span>
+      </a>
+      <a href="tel:{{v phoneE164}}" class="btn btn-quiet" data-track="call">
+        <svg class="icon" aria-hidden="true"><use href="#i-phone" /></svg><span>{{t ui.call}}</span>
       </a>
       <a href="#contact" data-focus="#lead-name" class="btn btn-primary">{{t ui.book}}</a>
     </nav>

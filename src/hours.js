@@ -13,7 +13,7 @@ export const toMinutes = (hhmm) => {
 };
 
 /** «8:00 AM» или «08:00», в зависимости от локали. */
-export function formatTime(minutes, locale = "en") {
+export function formatTime(minutes, locale = "ru") {
   const date = new Date(Date.UTC(2000, 0, 1, 0, minutes));
   return new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", timeZone: "UTC" }).format(date);
 }

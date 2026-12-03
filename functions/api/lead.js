@@ -102,6 +102,7 @@ export async function handleLead(request, env = {}, { fetchImpl = fetch, now = D
     services: readServices(body),
     notes: typeof body.notes === "string" ? body.notes : "",
     locale: SITE.locales.includes(body.locale) ? body.locale : "",
+    consent: body.consent === true,
   };
   const errors = validateLead(lead, { country: SITE.phone.country, serviceIds: SITE.services.map((s) => s.id) });
   if (Object.keys(errors).length) return json({ ok: false, error: "validation", errors }, 400);

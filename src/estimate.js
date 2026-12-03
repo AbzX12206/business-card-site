@@ -7,9 +7,13 @@
 /** @typedef {{id: string, price: number}} Service */
 /** @typedef {{id: string, title: string, price: number}} EstimateItem */
 
-/** Деньги без копеек: «$1,247», «1 247 $». */
+/**
+ * Деньги без копеек. Тенге — «135 000 ₸» на обоих языках, без Intl: в браузерах набор данных
+ * для kk бывает урезан (Chrome пишет «₸ 135,000»), а в ru Intl выводит «KZT» вместо знака.
+ */
 export function formatMoney(amount, locale, currency) {
-  return new Intl.NumberFormat(locale, { style: "currency", currency, maximumFractionDigits: 0 }).format(amount);
+  if (currency === "KZT") return `${String(Math.round(amount)).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00A0")}\u00A0₸`;
+  return new Intl.NumberFormat(locale, { style: "currency", currency, currencyDisplay: "narrowSymbol", maximumFractionDigits: 0 }).format(amount);
 }
 
 /**

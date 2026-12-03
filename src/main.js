@@ -34,7 +34,7 @@ const closest = (event, selector) =>
   event.target instanceof Element ? /** @type {HTMLElement | null} */ (event.target.closest(selector)) : null;
 const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/* Язык страницы задан адресом (/en/, /ru/) и атрибутом <html lang>; перерисовывать ничего не нужно. */
+/* Язык страницы задан адресом (/kk/, /ru/) и атрибутом <html lang>; перерисовывать ничего не нужно. */
 const ctx = createContext(document.documentElement.lang || SITE.defaultLocale);
 
 /* ═════════════ Смета ═════════════ */
@@ -75,7 +75,7 @@ function setEstimate(ids, { announce = true } = {}) {
     const { items, total } = computeEstimate(estimate.ids, SITE.services);
     formTotal.hidden = !items.length;
     formTotal.textContent = items.length
-      ? `${ctx.tr("estimate.total")}: ${ctx.tr("estimate.from")} ${formatMoney(total, ctx.locale, SITE.currency)}`
+      ? `${ctx.tr("estimate.total")}: ${ctx.tr("estimate.fromPrice", { price: formatMoney(total, ctx.locale, SITE.currency) })}`
       : "";
   }
 
@@ -359,6 +359,28 @@ async function sendLead(lead) {
   await new Promise((resolve) => setTimeout(resolve, SIMULATED_DELAY_MS));
 }
 
+/* ═════════════ Карта 2ГИС ═════════════ */
+
+/** MapGL грузится, только когда раздел контактов подходит к экрану: первый экран остаётся лёгким. */
+function initMap() {
+  const container = /** @type {HTMLElement | null} */ (document.querySelector("[data-2gis-map]"));
+  if (!container) return;
+  const start = () => {
+    const { lat, lon, key } = container.dataset;
+    import("./map2gis.js").then(({ loadMap }) => loadMap(container, { lat: Number(lat), lon: Number(lon), key: key ?? "" }));
+  };
+  if (!("IntersectionObserver" in window)) return start();
+  const observer = new IntersectionObserver(
+    (entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      observer.disconnect();
+      start();
+    },
+    { rootMargin: "600px 0px" },
+  );
+  observer.observe(container);
+}
+
 /* ═════════════ Форма ═════════════ */
 
 function initForm() {
@@ -377,6 +399,7 @@ function initForm() {
   const fields = {
     name: { input: $("#lead-name", form), error: $("#lead-name-error", form), msg: "form.errorName" },
     phone: { input: $("#lead-phone", form), error: $("#lead-phone-error", form), msg: "form.errorPhone" },
+    consent: { input: $("#lead-consent", form), error: $("#lead-consent-error", form), msg: "form.errorConsent" },
   };
 
   const renderErrors = () => {
@@ -429,6 +452,7 @@ function initForm() {
   /** Очищает контактные поля, но не смету: её человек собирал сам. */
   const clearContactFields = () => {
     ["#lead-name", "#lead-phone", "#lead-notes"].forEach((selector) => ($(selector, form).value = ""));
+    /** @type {HTMLInputElement} */ (fields.consent.input).checked = false; // согласие даётся на каждую заявку
   };
 
   // Маска телефона по правилам страны из SITE.phone.country
@@ -438,7 +462,7 @@ function initForm() {
 
   // Ошибка исчезает, когда человек начинает исправлять поле
   Object.entries(fields).forEach(([key, { input }]) =>
-    input.addEventListener("input", () => {
+    input.addEventListener(input.type === "checkbox" ? "change" : "input", () => {
       delete fieldErrors[key];
       renderErrors();
     }),
@@ -456,6 +480,7 @@ function initForm() {
       phone: String(data.get("phone") || ""),
       services: normalizeServiceIds(data.getAll("service").map(String), SITE.services),
       notes: String(data.get("notes") || ""),
+      consent: /** @type {HTMLInputElement} */ (fields.consent.input).checked,
     };
 
     // Honeypot: бот заполнил скрытое поле. Имитируем успех и ничего не отправляем.
@@ -467,7 +492,7 @@ function initForm() {
 
     fieldErrors = validateLead(lead, { country, serviceIds });
     renderErrors();
-    const firstInvalid = fieldErrors.name ? fields.name.input : fieldErrors.phone ? fields.phone.input : null;
+    const firstInvalid = ["name", "phone", "consent"].map((key) => (fieldErrors[key] ? fields[key].input : null)).find(Boolean);
     if (firstInvalid) {
       firstInvalid.focus();
       return;
@@ -498,6 +523,7 @@ function init() {
   initAccordion();
   initPrivacyDialog();
   initForm();
+  initMap();
   initOpenStatus();
   initAnalytics();
   initLanguage();

@@ -6,19 +6,20 @@
  * Весь динамический текст экранируется.
  */
 import { SITE } from "./site.config.js";
-import { createTranslator, interpolate, globalVars } from "./i18n/index.js";
+import { createTranslator, interpolate, globalVars, pick, resolveSite } from "./i18n/index.js";
 import { buildHoursRows } from "./hours.js";
 import { escapeHtml, getPhoneRule } from "./lead.js";
 import { computeEstimate, formatMoney } from "./estimate.js";
 import { isPhoto, pictureHtml } from "./photos.js";
+import { hasMapKey, mapPoint, twoGisOpenUrl, twoGisRouteUrl } from "./map2gis.js";
 
 export { formatMoney };
 
 const esc = escapeHtml;
 const attr = (value) => escapeHtml(value).replace(/"/g, "&quot;");
 
-export function createContext(locale, site = SITE) {
-  const { tr, dict, locale: resolved } = createTranslator(locale, site);
+export function createContext(locale, rawSite = SITE) {
+  const { tr, dict, site, locale: resolved } = createTranslator(locale, rawSite);
   const vars = globalVars(site);
   return { site, locale: resolved, dict, tr, fmt: (text) => interpolate(text, vars) };
 }
@@ -32,12 +33,8 @@ const safeHttpUrl = (value) => {
   }
 };
 
-/** Текст из объекта { en: "…", ru: "…" }: язык страницы → язык по умолчанию → первый попавшийся. */
-export function localized(value, locale, site = SITE) {
-  if (typeof value === "string") return value;
-  if (!value || typeof value !== "object") return "";
-  return value[locale] ?? value[site.defaultLocale] ?? Object.values(value)[0] ?? "";
-}
+/** Текст из объекта { kk: "…", ru: "…" }: язык страницы → язык по умолчанию → первый попавшийся. */
+export const localized = pick;
 
 /** Множественное число по правилам языка: count.one / few / many / other. */
 export function plural(forms, n, locale) {
@@ -45,7 +42,7 @@ export function plural(forms, n, locale) {
   return String(forms[rule] ?? forms.other).replace("{n}", String(n));
 }
 
-const LOCALE_LABELS = { en: "EN", ru: "RU", kk: "ҚАЗ" };
+const LOCALE_LABELS = { kk: "ҚАЗ", ru: "РУС" };
 
 /** Заголовок секции: метка на полях (номер ставит CSS-счётчик), заголовок и подводка. */
 function sectionHead(id, kicker, title, lead = "") {
@@ -75,15 +72,15 @@ export function renderEstimateSheet(ctx, ids = []) {
   const { site, locale, dict, tr } = ctx;
   const { items, total } = computeEstimate(ids, site.services, dict.services.items);
   const money = (n) => formatMoney(n, locale, site.currency);
-  const from = esc(tr("estimate.from"));
+  const from = (n) => esc(tr("estimate.fromPrice", { price: money(n) }));
   const lines = items
     .map(
-      (i) => `<li class="sheet-line"><span class="sheet-item">${esc(i.title)}</span><span class="leader" aria-hidden="true"></span><span class="sheet-price num">${from} ${esc(money(i.price))}</span></li>`,
+      (i) => `<li class="sheet-line"><span class="sheet-item">${esc(i.title)}</span><span class="leader" aria-hidden="true"></span><span class="sheet-price num">${from(i.price)}</span></li>`,
     )
     .join("");
   return `<ol class="sheet-lines" role="list">${lines}</ol>
 <p class="sheet-empty"${items.length ? " hidden" : ""}>${esc(tr("estimate.sheetEmpty"))}</p>
-<p class="sheet-total"><span>${esc(tr("estimate.total"))}</span><span class="leader" aria-hidden="true"></span><span class="num" data-estimate-total>${items.length ? `${from} ${esc(money(total))}` : "—"}</span></p>`;
+<p class="sheet-total"><span>${esc(tr("estimate.total"))}</span><span class="leader" aria-hidden="true"></span><span class="num" data-estimate-total>${items.length ? from(total) : "—"}</span></p>`;
 }
 
 /** Текст для скринридера после изменения сметы. */
@@ -119,10 +116,10 @@ export const BLOCKS = {
       })}</figure>`;
     }
     const sample = site.services.slice(0, 3);
-    const from = esc(tr("estimate.from"));
+    const from = (n) => esc(tr("estimate.fromPrice", { price: formatMoney(n, locale, site.currency) }));
     const rows = sample
       .map(
-        (s) => `<li class="sheet-line"><span class="sheet-item">${esc(dict.services.items[s.id].title)}</span><span class="leader"></span><span class="sheet-price num">${from} ${esc(formatMoney(s.price, locale, site.currency))}</span></li>`,
+        (s) => `<li class="sheet-line"><span class="sheet-item">${esc(dict.services.items[s.id].title)}</span><span class="leader"></span><span class="sheet-price num">${from(s.price)}</span></li>`,
       )
       .join("");
     return `<div class="specimen" aria-hidden="true">
@@ -134,7 +131,10 @@ export const BLOCKS = {
 
   /** Список процедур со флажками. Без JS это просто прайс. */
   estimateOptions({ site, locale, dict, tr }) {
-    const from = esc(tr("estimate.from"));
+    // «от 15 000 ₸» / «15 000 ₸ бастап»: слово «от» приглушено, цена — нет
+    const [pre, post] = tr("estimate.fromPrice").split("{price}");
+    const fromHtml = (price) =>
+      `${pre.trim() ? `<span class="est-from">${esc(pre.trim())}</span> ` : ""}${esc(price)}${post.trim() ? ` <span class="est-from">${esc(post.trim())}</span>` : ""}`;
     return site.services
       .map((s) => {
         const item = dict.services.items[s.id];
@@ -142,7 +142,7 @@ export const BLOCKS = {
   <input class="est-check" type="checkbox" id="est-${attr(s.id)}" name="estimate" value="${attr(s.id)}" data-estimate-option aria-describedby="est-${attr(s.id)}-desc" />
   <label class="est-label" for="est-${attr(s.id)}">
     <span class="est-title">${esc(item.title)}</span>
-    <span class="est-price num"><span class="est-from">${from}</span> ${esc(formatMoney(s.price, locale, site.currency))}</span>
+    <span class="est-price num">${fromHtml(formatMoney(s.price, locale, site.currency))}</span>
   </label>
   <p class="est-desc" id="est-${attr(s.id)}-desc">${esc(item.desc)}</p>
 </li>`;
@@ -299,12 +299,39 @@ export const BLOCKS = {
     ].join("\n");
   },
 
-  /** Встроенная карта, если задан SITE.mapEmbedUrl; иначе пусто. */
+  /** Карта 2ГИС: контейнер для MapGL, только если задан ключ; карту подгружает main.js у раздела контактов. */
   map({ site, tr }) {
-    const src = safeHttpUrl(site.mapEmbedUrl);
-    if (!src) return "";
-    return `<iframe class="map-frame" src="${attr(src)}" title="${attr(tr("contact.address"))}" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>`;
+    const point = mapPoint(site.map);
+    if (!point || !hasMapKey(site.map)) return "";
+    return `<div class="map-canvas" data-2gis-map data-lat="${point.lat}" data-lon="${point.lon}" data-key="${attr(site.map.key)}" role="region" aria-label="${attr(tr("contact.map"))}"></div>`;
   },
+
+  /** Кнопки «Открыть в 2ГИС» и «Построить маршрут»: работают и без ключа MapGL. */
+  mapLinks({ site, tr }) {
+    const open = twoGisOpenUrl(site.map);
+    const route = twoGisRouteUrl(site.map);
+    if (!open) return "";
+    return `<div class="map-links">
+      <a class="btn btn-quiet btn-sm" href="${attr(open)}" target="_blank" rel="noopener noreferrer" data-track="map">${esc(tr("contact.mapOpen"))}<svg class="icon h-4 w-4" aria-hidden="true"><use href="#i-external" /></svg></a>
+      <a class="btn btn-quiet btn-sm" href="${attr(route)}" target="_blank" rel="noopener noreferrer" data-track="route"><svg class="icon h-4 w-4" aria-hidden="true"><use href="#i-route" /></svg>${esc(tr("contact.mapRoute"))}</a>
+    </div>`;
+  },
+
+  /** Полоса «демо-данные», пока SITE.demo = true. */
+  demo({ site, tr }) {
+    return site.demo ? `<p class="demo-strip" role="note">${esc(tr("ui.demo"))}</p>` : "";
+  },
+
+  /** Лицензия (медицинская реклама): выводится, только когда указаны номер, дата и кем выдана. */
+  license({ site, locale, tr }) {
+    const l = site.license;
+    if (!l?.number || !l?.date || !l?.issuer) return "";
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(l.date)
+      ? new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${l.date}T00:00:00Z`))
+      : l.date;
+    return `<p class="num">${esc(tr("medical.license", { number: l.number, date, issuer: l.issuer }))}</p>`;
+  },
+
 };
 
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -344,7 +371,7 @@ export function jsonLd({ site, tr, locale }) {
 function priceRange(site) {
   const prices = site.services.map((s) => s.price);
   if (!prices.length) return undefined;
-  const money = (n) => formatMoney(n, "en", site.currency);
+  const money = (n) => formatMoney(n, "ru", site.currency);
   return `${money(Math.min(...prices))}–${money(Math.max(...prices))}`;
 }
 
@@ -357,15 +384,15 @@ export function renderBlock(name, ctx) {
 /** Адрес страницы языка: https://site/<язык>/ */
 export const localeUrl = (site, locale) => `${site.url}/${locale}/`;
 
-const OG_LOCALES = { en: "en_US", ru: "ru_RU", kk: "kk_KZ" };
+const OG_LOCALES = { kk: "kk_KZ", ru: "ru_RU" };
 
 /** Значения конфигурации для токенов {{v имя}} в шаблоне. */
-export function siteValues(site = SITE, locale = site.defaultLocale) {
+export function siteValues(rawSite = SITE, locale = rawSite.defaultLocale) {
+  const site = resolveSite(rawSite, locale);
   const a = site.address;
   const addressLine = [a.street, [a.city, a.region, a.postalCode].filter(Boolean).join(", ")].filter(Boolean).join(", ");
-  const mapLink =
-    safeHttpUrl(site.mapLinkUrl) ||
-    `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${site.name}, ${addressLine}`)}`;
+  const mapLink = twoGisOpenUrl(site.map);
+  const mapRoute = twoGisRouteUrl(site.map);
   return {
     name: site.name,
     brandMain: site.brand.main,
@@ -386,7 +413,7 @@ export function siteValues(site = SITE, locale = site.defaultLocale) {
     street: a.street,
     city: a.city,
     mapLink,
-    mapEmbed: safeHttpUrl(site.mapEmbedUrl),
+    mapRoute,
     year: String(new Date().getFullYear()),
     locale,
     locales: site.locales.join(","),

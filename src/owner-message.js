@@ -12,12 +12,12 @@ import { buildTelegramText } from "./lead.js";
  * @param {{pageUrl?: string, now?: Date}} [options]
  */
 export function buildOwnerMessage(lead, site, { pageUrl = "", now = new Date() } = {}) {
-  const { dict, locale } = createTranslator(site.ownerLocale, site);
+  const { dict, locale, site: local } = createTranslator(site.ownerLocale, site); // название и адрес — на языке владельца
   const estimate = formatEstimate(lead.services, {
     services: site.services,
     titles: dict.services.items,
     locale,
     currency: site.currency,
   });
-  return buildTelegramText(lead, { siteName: site.name, estimate, labels: dict.lead, pageUrl, timezone: site.timezone, now });
+  return buildTelegramText(lead, { siteName: local.name, estimate, labels: dict.lead, pageUrl, timezone: site.timezone, now });
 }

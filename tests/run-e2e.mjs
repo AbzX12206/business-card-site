@@ -1,5 +1,5 @@
 /**
- * Собирает сайт дважды (основной режим и режим аналитики), поднимает `vite preview`
+ * Собирает сайт трижды (основной режим, аналитика, карта 2ГИС), поднимает `vite preview`
  * и запускает tests/e2e.mjs. Нужны: npm i, npx playwright install chromium.
  */
 import { spawn, spawnSync } from "node:child_process";
@@ -39,7 +39,8 @@ async function pass(mode, buildEnv) {
 }
 
 const results = [
-  await pass("main", { VITE_LEAD_ENDPOINT: "/api/lead", VITE_GA4_ID: "" }),
-  await pass("analytics", { VITE_LEAD_ENDPOINT: "/api/lead", VITE_GA4_ID: "G-TEST1234" }),
+  await pass("main", { VITE_LEAD_ENDPOINT: "/api/lead", VITE_GA4_ID: "", VITE_2GIS_KEY: "" }),
+  await pass("analytics", { VITE_LEAD_ENDPOINT: "/api/lead", VITE_GA4_ID: "G-TEST1234", VITE_2GIS_KEY: "" }),
+  await pass("map", { VITE_LEAD_ENDPOINT: "/api/lead", VITE_GA4_ID: "", VITE_2GIS_KEY: "e2e-test-key-0000" }),
 ];
 process.exit(results.some((code) => code !== 0) ? 1 : 0);
