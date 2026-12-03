@@ -346,6 +346,38 @@ test("неизвестный токен ломает сборку", () => {
   assert.throws(() => renderTemplate("{{block nope}}", { locale: "kk" }));
 });
 
+/* ───── шрифт ───── */
+test("шрифт: только Golos Text; казахские буквы и ₸ покрыты подмножествами", () => {
+  const css = readFileSync(new URL("../src/fonts.css", import.meta.url), "utf8");
+  const faces = [...css.matchAll(/@font-face\s*\{([^}]*)\}/g)].map((m) => m[1]);
+  assert.ok(faces.length >= 4);
+  for (const face of faces) assert.match(face, /font-family: "Golos Text Variable"/);
+  assert.ok(!/Literata/i.test(css + readFileSync(new URL("../tailwind.config.js", import.meta.url), "utf8")));
+  const ranges = faces.flatMap((f) =>
+    (f.match(/unicode-range:([^;]+);/)?.[1] ?? "").split(",").map((r) => {
+      const [a, b = a] = r.trim().replace(/^U\+/, "").split("-");
+      return [parseInt(a, 16), parseInt(b, 16)];
+    }),
+  );
+  const covered = (cp) => ranges.some(([a, b]) => cp >= a && cp <= b);
+  for (const ch of "ӘәҒғҚқҢңӨөҰұҮүҺһІі₸№«»—") assert.ok(covered(ch.codePointAt(0)), `нет подмножества для «${ch}»`);
+  assert.ok(existsSync(new URL("../src/fonts/golos-text-tenge-wght-normal.woff2", import.meta.url)));
+  // Все тексты словарей попадают в подключённые диапазоны (иначе браузер возьмёт системный шрифт)
+  for (const [code, dict] of Object.entries(dictionaries)) {
+    const missing = [...new Set(JSON.stringify(dict))].filter((ch) => ch.codePointAt(0) > 0x7f && !covered(ch.codePointAt(0)) && !/\p{Extended_Pictographic}|\uFE0F/u.test(ch));
+    assert.deepEqual(missing, [], `${code}: символы вне шрифта`);
+  }
+});
+
+test("preload шрифта: kk — cyrillic и cyrillic-ext, ru — cyrillic", async () => {
+  const { fontPreload } = await import("../build/html-template.js");
+  const files = ["assets/golos-text-cyrillic-wght-normal-A1.woff2", "assets/golos-text-cyrillic-ext-wght-normal-B2.woff2", "assets/golos-text-latin-wght-normal-C3.woff2"];
+  const kk = fontPreload("kk", files);
+  assert.ok(kk.includes("cyrillic-wght-normal-A1") && kk.includes("cyrillic-ext-wght-normal-B2") && !kk.includes("latin"));
+  const ru = fontPreload("ru", files);
+  assert.ok(ru.includes("cyrillic-wght-normal-A1") && !ru.includes("cyrillic-ext"));
+});
+
 /* ───── аналитика ───── */
 test("аналитика: принимаются только валидные ID", () => {
   assert.deepEqual(activeProviders({}), []);

@@ -33,7 +33,7 @@
   h1,
   h2,
   h3 {
-    @apply font-serif font-semibold text-ink;
+    @apply font-bold text-ink;
     font-optical-sizing: auto;
     text-wrap: balance;
   }
@@ -131,7 +131,7 @@
     @apply flex h-16 items-center gap-2;
   }
   .wordmark {
-    @apply whitespace-nowrap font-serif text-lg font-semibold tracking-tight text-ink sm:text-xl;
+    @apply whitespace-nowrap text-lg font-bold tracking-tight text-ink sm:text-xl;
   }
   .wordmark span {
     @apply font-normal text-ink-muted;
@@ -167,7 +167,7 @@
     @apply absolute inset-x-0 top-full max-h-[calc(100dvh-4rem)] overflow-y-auto border-b border-rule bg-paper lg:hidden;
   }
   .mobile-link {
-    @apply flex min-h-12 items-center border-b border-rule font-serif text-xl;
+    @apply flex min-h-12 items-center border-b border-rule text-xl;
   }
 
   /* ── Разделы ── */
@@ -214,7 +214,7 @@
     @apply text-sm font-semibold uppercase tracking-[0.12em] text-ink-muted;
   }
   .hero-title {
-    @apply mt-4 text-display font-semibold sm:mt-5;
+    @apply mt-4 text-display font-bold sm:mt-5;
   }
   .hero-lead {
     @apply mt-5 max-w-measure text-lg text-ink-muted sm:mt-6;
@@ -237,7 +237,7 @@
     @apply border border-ink bg-sheet p-5 sm:p-7;
   }
   .sheet-head {
-    @apply border-b-[3px] border-double border-ink pb-3 font-serif text-xl font-semibold;
+    @apply border-b-[3px] border-double border-ink pb-3 text-xl font-bold;
   }
   .sheet-lines {
     @apply mt-2;
@@ -258,7 +258,7 @@
     @apply py-4 text-ink-muted;
   }
   .sheet-total {
-    @apply mt-3 flex items-baseline gap-2 border-t-2 border-ink pt-3 font-serif text-2xl font-semibold;
+    @apply mt-3 flex items-baseline gap-2 border-t-2 border-ink pt-3 text-2xl font-bold;
   }
   .sheet-total .num {
     @apply whitespace-nowrap;
@@ -298,7 +298,7 @@
     @apply absolute inset-0;
   }
   .est-title {
-    @apply font-serif text-lg;
+    @apply text-lg;
   }
   .est-price {
     @apply whitespace-nowrap;
@@ -335,7 +335,7 @@
     @apply lg:grid-cols-[8rem_1fr_16rem];
   }
   .visit-time {
-    @apply font-serif text-xl font-semibold;
+    @apply text-xl font-semibold;
   }
   .visit-title {
     @apply text-xl;
@@ -364,7 +364,7 @@
     @apply mt-1 text-[0.9375rem] text-ink-muted;
   }
   .person-note {
-    @apply mt-3 border-l-2 border-ink pl-3 font-serif;
+    @apply mt-3 border-l-2 border-ink pl-3;
   }
 
   /* ── 5. Обязательства ── */
@@ -375,7 +375,7 @@
     @apply grid gap-x-6 gap-y-1 border-t border-rule py-5 sm:grid-cols-[12rem_1fr];
   }
   .commit-term {
-    @apply font-serif text-xl font-semibold;
+    @apply text-xl font-bold;
   }
   .commit-text {
     @apply max-w-measure;
@@ -389,7 +389,7 @@
     @apply border-t border-ink pt-4;
   }
   .quote-text {
-    @apply font-serif text-lg;
+    @apply text-lg;
   }
   .quote-by {
     @apply mt-3 text-sm text-ink-muted;
@@ -412,7 +412,7 @@
     @apply text-lg font-semibold;
   }
   .faq-trigger {
-    @apply flex min-h-14 w-full items-center justify-between gap-4 py-4 text-left font-serif;
+    @apply flex min-h-14 w-full items-center justify-between gap-4 py-4 text-left;
   }
   .faq-chevron .plus-v {
     transform-origin: center;
@@ -451,7 +451,7 @@
     @apply mb-1 text-sm font-semibold uppercase tracking-[0.12em] text-ink-muted;
   }
   .contact-phone {
-    @apply inline-flex min-h-11 items-center font-serif text-2xl font-semibold text-ink underline decoration-rule-field underline-offset-4 hover:text-accent hover:decoration-accent sm:text-3xl;
+    @apply inline-flex min-h-11 items-center text-2xl font-semibold text-ink underline decoration-rule-field underline-offset-4 hover:text-accent hover:decoration-accent sm:text-3xl;
   }
   .contact-list .link {
     @apply inline-flex min-h-11 items-center;
@@ -525,7 +525,7 @@
     @apply max-w-prose text-base font-semibold text-ink;
   }
   .form-total {
-    @apply mt-3 border-t border-rule pt-3 font-serif text-lg font-semibold;
+    @apply mt-3 border-t border-rule pt-3 text-lg font-semibold;
   }
   .hp {
     position: absolute;

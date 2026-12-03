@@ -78,6 +78,20 @@ if (MODE === "main") {
     await context.close();
   });
 
+  await check("шрифт Golos Text: казахские буквы и ₸ отрисовываются им, а не системным", async () => {
+    const { context, page } = await fresh();
+    await page.evaluate(() => document.fonts.ready);
+    const ok = await page.evaluate(async () => {
+      await document.fonts.load('700 32px "Golos Text Variable"', "ӘҒҚҢӨҰҮҺІ ₸");
+      return document.fonts.check('700 32px "Golos Text Variable"', "ӘәҒғҚқҢңӨөҰұҮүҺһІі ₸");
+    });
+    assert(ok, "не все подмножества Golos загрузились");
+    const families = await page.evaluate(() => [...new Set([...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family))]);
+    assert(families.every((f) => /Golos/.test(f)), families.join(", "));
+    eq(await page.evaluate(() => getComputedStyle(document.querySelector("h1")).fontWeight), "700");
+    await context.close();
+  });
+
   await check("корень «/» переводит на язык браузера (ru-RU → /ru/, иначе /kk/)", async () => {
     const ru = await fresh({ locale: "ru-RU", url: `${BASE}/` });
     await ru.page.waitForURL(/\/ru\/$/);

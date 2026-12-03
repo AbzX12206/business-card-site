@@ -24,14 +24,20 @@ export function htmlInputs(root, locales = SITE.locales) {
   return Object.fromEntries([["index", `${root}/index.html`], ...locales.map((code) => [code, `${root}/${code}/index.html`])]);
 }
 
-/** Шрифт заголовка первого экрана для языка: preload убирает сдвиг вёрстки при подмене шрифта. */
-const HEADING_FONT_SUBSET = { en: "latin", ru: "cyrillic", kk: "cyrillic" };
+/**
+ * Подмножества Golos Text, нужные заголовку первого экрана: preload убирает сдвиг вёрстки при подмене шрифта.
+ * В казахском заголовке есть буквы из cyrillic-ext (Ғ, Қ…), в русском только cyrillic.
+ */
+const HEADING_FONT_SUBSETS = { kk: ["cyrillic", "cyrillic-ext"], ru: ["cyrillic"] };
 
-/** <link rel="preload"> для файла Literata нужного подмножества из собранного бандла. */
+/** <link rel="preload"> для файлов Golos Text нужных подмножеств из собранного бандла. */
 export function fontPreload(locale, fileNames) {
-  const subset = HEADING_FONT_SUBSET[locale] ?? "latin";
-  const file = fileNames.find((f) => new RegExp(`literata-${subset}-wght-normal-[\\w-]+\\.woff2$`).test(f));
-  return file ? `<link rel="preload" href="/${file}" as="font" type="font/woff2" crossorigin />` : "";
+  const subsets = HEADING_FONT_SUBSETS[locale] ?? ["cyrillic"];
+  return subsets
+    .map((subset) => fileNames.find((f) => new RegExp(`golos-text-${subset}-wght-normal-[\\w-]+\\.woff2$`).test(f)))
+    .filter(Boolean)
+    .map((file) => `<link rel="preload" href="/${file}" as="font" type="font/woff2" crossorigin />`)
+    .join("\n    ");
 }
 
 /** @returns {import("vite").Plugin[]} */

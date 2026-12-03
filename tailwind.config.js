@@ -27,7 +27,6 @@ export default {
         ok: "#1E5B3A", // «открыто», успех, 7.3:1
       },
       fontFamily: {
-        serif: ['"Literata Variable"', "Literata", "Georgia", '"Times New Roman"', "serif"],
         sans: ['"Golos Text Variable"', '"Golos Text"', "system-ui", "-apple-system", '"Segoe UI"', "Roboto", "Arial", "sans-serif"],
       },
       fontSize: {
