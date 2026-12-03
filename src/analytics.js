@@ -88,7 +88,10 @@ export function loadAnalytics(cfg) {
 const GOALS = {
   call: { ga4: "click_call", meta: "Contact" },
   whatsapp: { ga4: "click_whatsapp", meta: "Contact" },
+  telegram: { ga4: "click_telegram", meta: "Contact" },
+  instagram: { ga4: "click_instagram", meta: null },
   map: { ga4: "click_map", meta: null },
+  route: { ga4: "click_route", meta: null },
   lead: { ga4: "generate_lead", meta: "Lead" },
 };
 
