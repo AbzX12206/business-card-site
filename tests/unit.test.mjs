@@ -386,8 +386,8 @@ test("аналитика: принимаются только валидные I
 });
 
 /* ───── серверная функция ───── */
-const ENV = { TELEGRAM_BOT_TOKEN: "TOKEN", TELEGRAM_CHAT_ID: "42" };
-const good = { name: "Айгерим", phone: "+7 (701) 123-45-67", services: ["exam", "crowns"], notes: "hi", locale: "kk", consent: true, pageUrl: "https://example.com/kk/" };
+const ENV = { LEAD_STORE_URL: "https://crm.example.kz/api/leads", LEAD_STORE_TOKEN: "STORE", TELEGRAM_BOT_TOKEN: "TOKEN", TELEGRAM_CHAT_ID: "42" };
+const good = { name: "Айгерим", phone: "87011234567", services: ["exam", "crowns"], notes: "кешке қарай", locale: "kk", consent: true, pageUrl: "https://example.com/kk/" };
 const nb = (t) => t.replace(/\s/g, " ");
 /** @param {any} body @param {{origin?: string, type?: string, method?: string, ip?: string, raw?: string}} [opts] */
 const req = (body, { origin = "https://example.com", type = "application/json", method = "POST", ip = "1.1.1.1", raw } = {}) =>
@@ -396,85 +396,142 @@ const req = (body, { origin = "https://example.com", type = "application/json", 
     headers: { "Content-Type": type, ...(origin ? { Origin: origin } : {}), "CF-Connecting-IP": ip },
     body: method === "POST" ? (raw ?? JSON.stringify(body)) : undefined,
   });
-const okFetch = (log = []) => async (url, init) => {
-  log.push({ url, body: JSON.parse(init.body) });
-  return new Response(JSON.stringify({ ok: true }), { status: 200 });
+/** Подменный fetch: база отвечает {id}, Telegram — {ok:true}; можно уронить любой из них. */
+const fakeFetch = (log = [], { store = 200, telegram = 200, id = "L-0042" } = {}) => async (url, init) => {
+  const isStore = String(url).startsWith("https://crm.example.kz/");
+  log.push({ to: isStore ? "store" : "telegram", url: String(url), headers: init.headers, body: JSON.parse(init.body) });
+  if (isStore) {
+    if (store === "throw") throw new Error("net");
+    return new Response(JSON.stringify(store === 200 ? { id } : { error: "x" }), { status: store });
+  }
+  if (telegram === "throw") throw new Error("net");
+  return new Response(JSON.stringify({ ok: telegram === 200 }), { status: telegram });
 };
 const body = async (res) => res.json();
+let ipSeq = 0;
+const nextIp = () => `10.0.${Math.floor(++ipSeq / 250)}.${ipSeq % 250}`;
 
-test("API: успех, токен остаётся на сервере, услуга на языке владельца", async () => {
+test("API: заявка сохраняется в базе РК с согласием, затем уведомление без ПДн", async () => {
   const log = [];
-  const res = await handleLead(req(good), ENV, { fetchImpl: okFetch(log), now: 1 });
+  const res = await handleLead(req(good, { ip: nextIp() }), ENV, { fetchImpl: fakeFetch(log), now: Date.parse("2026-12-03T05:00:00Z") });
   assert.equal(res.status, 200);
-  const answer = await body(res);
-  assert.deepEqual(answer, { ok: true });
-  assert.ok(!JSON.stringify(answer).includes("TOKEN"));
-  assert.ok(log[0].url.includes("/botTOKEN/sendMessage"));
-  assert.equal(log[0].body.chat_id, "42");
-  const sent = nb(log[0].body.text);
-  assert.ok(sent.includes("Осмотр и чистка — от 15 000 ₸"));
-  assert.ok(sent.includes("Коронки — от 120 000 ₸"));
-  assert.ok(sent.includes("от 135 000 ₸"));
+  assert.deepEqual(await body(res), { ok: true });
+  assert.deepEqual(log.map((l) => l.to), ["store", "telegram"]); // сначала база, потом Telegram
+
+  const store = log[0];
+  assert.equal(store.headers.Authorization, "Bearer STORE");
+  assert.equal(store.body.name, "Айгерим");
+  assert.equal(store.body.phone, "+77011234567");
+  assert.deepEqual(store.body.services, ["exam", "crowns"]);
+  assert.equal(store.body.consent.given, true);
+  assert.equal(store.body.consent.at, "2026-12-03T05:00:00.000Z");
+  assert.match(store.body.consent.text, /дербес деректерімді/); // текст согласия на языке посетителя
+  assert.ok(!("ip" in store.body));
+
+  const tg = log[1];
+  assert.ok(tg.url.includes("/botTOKEN/sendMessage"));
+  const text = nb(tg.body.text);
+  assert.ok(text.includes("L-0042"));
+  assert.ok(text.includes("Осмотр и чистка — от 15 000 ₸") && text.includes("от 135 000 ₸"));
+  assert.ok(!text.includes("Айгерим") && !text.includes("701") && !text.includes("кешке"), "ПДн ушли в Telegram");
+  assert.ok(text.includes("в базе заявок"));
+});
+
+test("API: контакты в Telegram только по явному NOTIFY_INCLUDE_CONTACTS=true", async () => {
+  const log = [];
+  await handleLead(req(good, { ip: nextIp() }), { ...ENV, NOTIFY_INCLUDE_CONTACTS: "true" }, { fetchImpl: fakeFetch(log), now: 1 });
+  assert.ok(log[1].body.text.includes("Айгерим") && log[1].body.text.includes("кешке"));
+});
+
+test("API: без базы в РК заявка не принимается; сбой базы → 502 и Telegram не трогаем", async () => {
+  const f = (log, opts) => ({ fetchImpl: fakeFetch(log, opts), now: 2 });
+  const tgOnly = { TELEGRAM_BOT_TOKEN: "TOKEN", TELEGRAM_CHAT_ID: "42" };
+  assert.equal((await handleLead(req(good, { ip: nextIp() }), tgOnly, f([]))).status, 500);
+  assert.equal((await handleLead(req(good, { ip: nextIp() }), { ...ENV, LEAD_STORE_URL: "http://crm.example.kz/x" }, f([]))).status, 500); // не https
+  for (const store of [500, 401, "throw"]) {
+    const log = [];
+    const res = await handleLead(req(good, { ip: nextIp() }), ENV, f(log, { store }));
+    assert.equal(res.status, 502, String(store));
+    assert.equal((await body(res)).error, "store");
+    assert.deepEqual(log.map((l) => l.to), ["store"]);
+  }
+  // База ответила без номера → тоже отказ
+  assert.equal((await handleLead(req(good, { ip: nextIp() }), ENV, f([], { id: "" }))).status, 502);
+});
+
+test("API: заявка в базе, Telegram упал или не настроен → всё равно ok", async () => {
+  for (const telegram of [400, "throw"]) {
+    assert.equal((await handleLead(req(good, { ip: nextIp() }), ENV, { fetchImpl: fakeFetch([], { telegram }), now: 3 })).status, 200);
+  }
+  const log = [];
+  const storeOnly = { LEAD_STORE_URL: ENV.LEAD_STORE_URL, LEAD_STORE_TOKEN: "STORE" };
+  assert.equal((await handleLead(req(good, { ip: nextIp() }), storeOnly, { fetchImpl: fakeFetch(log), now: 3 })).status, 200);
+  assert.deepEqual(log.map((l) => l.to), ["store"]);
+});
+
+test("API: режим разработки LEAD_STORE_OPTIONAL — только Telegram, с контактами", async () => {
+  const dev = { TELEGRAM_BOT_TOKEN: "TOKEN", TELEGRAM_CHAT_ID: "42", LEAD_STORE_OPTIONAL: "true" };
+  const log = [];
+  assert.equal((await handleLead(req(good, { ip: nextIp() }), dev, { fetchImpl: fakeFetch(log), now: 4 })).status, 200);
+  assert.deepEqual(log.map((l) => l.to), ["telegram"]);
+  assert.ok(log[0].body.text.includes("Айгерим"));
+  assert.equal((await handleLead(req(good, { ip: nextIp() }), dev, { fetchImpl: fakeFetch([], { telegram: 500 }), now: 4 })).status, 502);
 });
 
 test("API: несколько услуг проверяются на сервере; старый формат service принимается", async () => {
-  const f = { fetchImpl: okFetch(), now: 7 };
-  const bad = async (services, ip) => (await handleLead(req({ ...good, services }, { ip }), ENV, f)).status;
-  assert.equal(await bad(["exam", "hack"], "5.5.5.1"), 400);
-  assert.equal(await bad("exam", "5.5.5.2"), 400);
-  assert.equal(await bad(["exam", "exam"], "5.5.5.3"), 400);
-  assert.equal(await bad(Array(50).fill("exam"), "5.5.5.4"), 400);
-  assert.equal(await bad([], "5.5.5.5"), 200);
+  const f = { fetchImpl: fakeFetch(), now: 7 };
+  const bad = async (services) => (await handleLead(req({ ...good, services }, { ip: nextIp() }), ENV, f)).status;
+  assert.equal(await bad(["exam", "hack"]), 400);
+  assert.equal(await bad("exam"), 400);
+  assert.equal(await bad(["exam", "exam"]), 400);
+  assert.equal(await bad(Array(50).fill("exam")), 400);
+  assert.equal(await bad([]), 200);
   const log = [];
   const { services, ...legacy } = good;
-  const res = await handleLead(req({ ...legacy, service: "whitening" }, { ip: "5.5.5.6" }), ENV, { fetchImpl: okFetch(log), now: 7 });
+  const res = await handleLead(req({ ...legacy, service: "whitening" }, { ip: nextIp() }), ENV, { fetchImpl: fakeFetch(log), now: 7 });
   assert.equal(res.status, 200);
-  assert.ok(nb(log[0].body.text).includes("Отбеливание зубов — от 60 000 ₸"));
+  assert.deepEqual(log[0].body.services, ["whitening"]);
+  assert.ok(nb(log[1].body.text).includes("Отбеливание зубов — от 60 000 ₸"));
 });
 
-test("API: отказы (метод, origin, тип, JSON, размер, валидация)", async () => {
-  const f = { fetchImpl: okFetch(), now: 2 };
-  assert.equal((await handleLead(req(null, { method: "GET" }), ENV, f)).status, 405);
-  assert.equal((await handleLead(req(good, { origin: "https://evil.example" }), ENV, f)).status, 403);
-  assert.equal((await handleLead(req(good, { origin: "" }), ENV, f)).status, 403);
-  assert.equal((await handleLead(req(good, { type: "text/plain" }), ENV, f)).status, 415);
-  assert.equal((await handleLead(req(null, { raw: "{oops" }), ENV, f)).status, 400);
-  assert.equal((await handleLead(req(null, { raw: JSON.stringify({ ...good, notes: "x".repeat(9000) }) }), ENV, f)).status, 413);
-  const bad = await handleLead(req({ ...good, phone: "1" }), ENV, f);
+test("API: отказы (метод, origin, тип, JSON, размер, валидация, согласие)", async () => {
+  const f = { fetchImpl: fakeFetch(), now: 2 };
+  const call = (b, o = {}) => handleLead(req(b, { ip: nextIp(), ...o }), ENV, f);
+  assert.equal((await call(null, { method: "GET" })).status, 405);
+  assert.equal((await call(good, { origin: "https://evil.example" })).status, 403);
+  assert.equal((await call(good, { origin: "" })).status, 403);
+  assert.equal((await call(good, { type: "text/plain" })).status, 415);
+  assert.equal((await call(null, { raw: "{oops" })).status, 400);
+  assert.equal((await call(null, { raw: JSON.stringify({ ...good, notes: "x".repeat(9000) }) })).status, 413);
+  const bad = await call({ ...good, phone: "1" });
   assert.equal(bad.status, 400);
   assert.equal((await body(bad)).errors.phone, "phone");
-  // Без явного согласия (или с «почти true») заявка не принимается
+  // Без явного согласия (или с «почти true») заявка не принимается и в базу не пишется
   for (const consent of [undefined, false, "true", 1]) {
-    const res = await handleLead(req({ ...good, consent }, { ip: `4.4.4.${String(consent)}` }), ENV, f);
+    const log = [];
+    const res = await handleLead(req({ ...good, consent }, { ip: nextIp() }), ENV, { fetchImpl: fakeFetch(log), now: 2 });
     assert.equal(res.status, 400);
     assert.equal((await body(res)).errors.consent, "consent");
+    assert.equal(log.length, 0);
   }
 });
 
 test("API: honeypot отвечает ok без отправки", async () => {
   const log = [];
-  const res = await handleLead(req({ ...good, website: "http://spam" }), ENV, { fetchImpl: okFetch(log), now: 3 });
+  const res = await handleLead(req({ ...good, website: "http://spam" }, { ip: nextIp() }), ENV, { fetchImpl: fakeFetch(log), now: 3 });
   assert.equal(res.status, 200);
   assert.equal(log.length, 0);
 });
 
 test("API: лимит запросов с одного IP", async () => {
-  const f = { fetchImpl: okFetch(), now: 4 };
+  const f = { fetchImpl: fakeFetch(), now: 4 };
   const codes = [];
   for (let i = 0; i < 7; i++) codes.push((await handleLead(req(good, { ip: "9.9.9.9" }), ENV, f)).status);
   assert.deepEqual(codes, [200, 200, 200, 200, 200, 429, 429]);
   assert.equal((await handleLead(req(good, { ip: "8.8.8.8" }), ENV, f)).status, 200);
 });
 
-test("API: ошибки Telegram и отсутствие секретов", async () => {
-  const fail = async () => new Response("{}", { status: 400 });
-  assert.equal((await handleLead(req(good, { ip: "7.7.7.1" }), ENV, { fetchImpl: fail, now: 5 })).status, 502);
-  const boom = async () => { throw new Error("net"); };
-  assert.equal((await handleLead(req(good, { ip: "7.7.7.2" }), ENV, { fetchImpl: boom, now: 5 })).status, 502);
-  assert.equal((await handleLead(req(good, { ip: "7.7.7.3" }), {}, { fetchImpl: okFetch(), now: 5 })).status, 500);
-});
-
 test("API: привязка RATE_LIMITER имеет приоритет", async () => {
   const env = { ...ENV, RATE_LIMITER: { limit: async () => ({ success: false }) } };
-  assert.equal((await handleLead(req(good, { ip: "6.6.6.6" }), env, { fetchImpl: okFetch(), now: 6 })).status, 429);
+  assert.equal((await handleLead(req(good, { ip: "6.6.6.6" }), env, { fetchImpl: fakeFetch(), now: 6 })).status, 429);
 });

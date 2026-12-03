@@ -5,21 +5,18 @@ import { SITE } from "./site.config.js";
 import { createContext, estimateAnnouncement, renderEstimateSheet } from "./blocks.js";
 import { computeEstimate, formatMoney, normalizeServiceIds, parseServicesParam, SERVICES_PARAM } from "./estimate.js";
 import { formatPhone, validateLead } from "./lead.js";
-import { buildOwnerMessage } from "./owner-message.js";
 import { describeStatus, getOpenStatus } from "./hours.js";
 import { getConsent, isConfigured, loadAnalytics, setConsent, track } from "./analytics.js";
 
 /* ════════════════════════════════════════════════════════════════════
-   Режимы отправки заявки (выбирается автоматически, по приоритету):
-     1. SITE.leadEndpoint / VITE_LEAD_ENDPOINT → POST на ваш сервер (functions/api/lead.js).
-        Токен бота остаётся на сервере. РЕКОМЕНДУЕМЫЙ режим.
-     2. VITE_TELEGRAM_BOT_TOKEN + VITE_TELEGRAM_CHAT_ID → прямой вызов Bot API из браузера.
-        Токен виден всем посетителям: только для тестов (см. README, «Безопасность»).
-     3. Иначе демо-режим: 600 мс «отправка» и сообщение об успехе.
+   Отправка заявки:
+     • SITE.leadEndpoint / VITE_LEAD_ENDPOINT → POST на сервер (functions/api/lead.js): он проверяет
+       заявку, сохраняет её в базу в Казахстане и уведомляет владельца. Единственный боевой режим.
+     • Иначе демо-режим: 600 мс «отправка» и сообщение об успехе, данные никуда не уходят.
+     Прямой отправки из браузера в Telegram нет: имя и телефон ушли бы за рубеж мимо базы
+     в РК (Закон РК «О персональных данных», ст. 12), а токен бота увидел бы каждый посетитель.
    ──────────────────────────────────────────────────────────────────── */
 const LEAD_ENDPOINT = import.meta.env.VITE_LEAD_ENDPOINT || SITE.leadEndpoint || "";
-const TELEGRAM_BOT_TOKEN = import.meta.env.VITE_TELEGRAM_BOT_TOKEN || "";
-const TELEGRAM_CHAT_ID = import.meta.env.VITE_TELEGRAM_CHAT_ID || "";
 const SIMULATED_DELAY_MS = 600;
 const REQUEST_TIMEOUT_MS = 10000;
 /** Тот же ключ читает корневая страница «/» при выборе языка (build/site-pages.js). */
@@ -340,22 +337,8 @@ async function sendLead(lead) {
     return;
   }
 
-  if (TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID) {
-    // Владельцу сообщение приходит на ownerLocale, а не на языке посетителя.
-    const response = await postJson(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
-      chat_id: TELEGRAM_CHAT_ID,
-      text: buildOwnerMessage(payload, SITE, { pageUrl: payload.pageUrl }),
-      parse_mode: "HTML",
-      disable_web_page_preview: true,
-    });
-    const data = await response.json().catch(() => null);
-    // Только статус: URL содержит токен, в логи его не пускаем.
-    if (!response.ok || !data || data.ok !== true) throw Object.assign(new Error(`Telegram API status ${response.status}`), { code: "send" });
-    return;
-  }
-
-  // Демо-режим: секретов нет, данные формы остаются в консоли.
-  console.info("[lead] Demo mode (no endpoint, no Telegram). Payload:", payload);
+  // Демо-режим: адреса сервера нет, данные никуда не отправляются (и не пишутся в консоль).
+  console.info("[lead] Demo mode: no lead endpoint configured, nothing was sent.");
   await new Promise((resolve) => setTimeout(resolve, SIMULATED_DELAY_MS));
 }
 

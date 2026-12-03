@@ -143,14 +143,25 @@ export const DEFAULT_LEAD_LABELS = {
  *   siteName: string,
  *   estimate?: {lines: {title: string, price: string}[], total: string} | null,
  *   labels?: Partial<typeof DEFAULT_LEAD_LABELS>,
- *   pageUrl?: string, timezone?: string, now?: Date
+ *   pageUrl?: string, timezone?: string, now?: Date,
+ *   leadId?: string, includeContacts?: boolean
  * }} ctx
+ * includeContacts=false: имя, телефон и комментарий в сообщение не попадают (они в базе в РК),
+ * владелец видит номер заявки и смету и открывает контакты в базе.
  */
-export function buildTelegramText(lead, { siteName, estimate = null, labels = {}, pageUrl = "", timezone = "UTC", now = new Date() }) {
+export function buildTelegramText(
+  lead,
+  { siteName, estimate = null, labels = {}, pageUrl = "", timezone = "UTC", now = new Date(), leadId = "", includeContacts = true },
+) {
   const l = { ...DEFAULT_LEAD_LABELS, ...labels };
   const lines = [`🔔 <b>${escapeHtml(l.title)}</b> · ${escapeHtml(siteName)}`, ""];
-  lines.push(`👤 <b>${escapeHtml(l.name)}:</b> ${escapeHtml(String(lead.name).trim())}`);
-  lines.push(`📞 <b>${escapeHtml(l.phone)}:</b> ${escapeHtml(String(lead.phone).trim())}`);
+  if (leadId) lines.push(`🗂 <b>${escapeHtml(l.id)}:</b> ${escapeHtml(leadId)}`);
+  if (includeContacts) {
+    lines.push(`👤 <b>${escapeHtml(l.name)}:</b> ${escapeHtml(String(lead.name).trim())}`);
+    lines.push(`📞 <b>${escapeHtml(l.phone)}:</b> ${escapeHtml(String(lead.phone).trim())}`);
+  } else {
+    lines.push(`🔒 ${escapeHtml(l.contactsStored)}`);
+  }
 
   if (estimate?.lines?.length) {
     lines.push("", `🧾 <b>${escapeHtml(l.estimate)}:</b>`);
@@ -161,7 +172,7 @@ export function buildTelegramText(lead, { siteName, estimate = null, labels = {}
     lines.push(`🧾 ${escapeHtml(l.noServices)}`);
   }
 
-  if (lead.notes && String(lead.notes).trim()) lines.push(`💬 <b>${escapeHtml(l.notes)}:</b>\n${escapeHtml(String(lead.notes).trim())}`);
+  if (includeContacts && lead.notes && String(lead.notes).trim()) lines.push(`💬 <b>${escapeHtml(l.notes)}:</b>\n${escapeHtml(String(lead.notes).trim())}`);
   if (lead.locale) lines.push(`🌐 <b>${escapeHtml(l.language)}:</b> ${escapeHtml(lead.locale)}`);
 
   const page = safeHttpUrl(pageUrl);

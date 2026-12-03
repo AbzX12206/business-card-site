@@ -14,8 +14,6 @@ interface Window {
 /** Переменные сборки Vite, которые читает сайт. */
 interface ImportMetaEnv {
   readonly VITE_LEAD_ENDPOINT?: string;
-  readonly VITE_TELEGRAM_BOT_TOKEN?: string;
-  readonly VITE_TELEGRAM_CHAT_ID?: string;
   readonly VITE_YANDEX_METRIKA_ID?: string;
   readonly VITE_GA4_ID?: string;
   readonly VITE_META_PIXEL_ID?: string;

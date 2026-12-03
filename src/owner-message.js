@@ -9,9 +9,9 @@ import { buildTelegramText } from "./lead.js";
 /**
  * @param {{name: string, phone: string, services: string[], notes?: string, locale?: string}} lead
  * @param {any} site SITE
- * @param {{pageUrl?: string, now?: Date}} [options]
+ * @param {{pageUrl?: string, now?: Date, leadId?: string, includeContacts?: boolean}} [options]
  */
-export function buildOwnerMessage(lead, site, { pageUrl = "", now = new Date() } = {}) {
+export function buildOwnerMessage(lead, site, { pageUrl = "", now = new Date(), leadId = "", includeContacts = true } = {}) {
   const { dict, locale, site: local } = createTranslator(site.ownerLocale, site); // название и адрес — на языке владельца
   const estimate = formatEstimate(lead.services, {
     services: site.services,
@@ -19,5 +19,5 @@ export function buildOwnerMessage(lead, site, { pageUrl = "", now = new Date() }
     locale,
     currency: site.currency,
   });
-  return buildTelegramText(lead, { siteName: local.name, estimate, labels: dict.lead, pageUrl, timezone: site.timezone, now });
+  return buildTelegramText(lead, { siteName: local.name, estimate, labels: dict.lead, pageUrl, timezone: site.timezone, now, leadId, includeContacts });
 }

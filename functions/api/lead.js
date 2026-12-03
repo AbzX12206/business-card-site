@@ -1,9 +1,18 @@
 /**
- * Cloudflare Pages Function: POST /api/lead
- * Принимает заявку с сайта и пересылает её в Telegram. Токен бота живёт только в
- * секретах проекта (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID), в браузер не попадает.
+ * Cloudflare Pages Function: POST /api/lead (обычный обработчик Request → Response: переносится на
+ * любой хостинг с fetch API, в том числе казахстанский).
  *
- * Необязательные настройки окружения:
+ * Порядок: проверка → запись в базу в РК → уведомление владельцу. Ответ «ok» посетитель получает,
+ * только когда заявка сохранена в базе.
+ *
+ * Секреты (в браузер не попадают):
+ *   LEAD_STORE_URL, LEAD_STORE_TOKEN  хранилище заявок в Казахстане (см. src/lead-store.js). ОБЯЗАТЕЛЬНО.
+ *   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID  уведомление владельцу (необязательно). По умолчанию без имени,
+ *                                     телефона и комментария: только номер заявки и смета.
+ * Необязательно:
+ *   NOTIFY_INCLUDE_CONTACTS=true      класть имя и телефон в Telegram (только после согласования с юристом:
+ *                                     это трансграничная передача персональных данных).
+ *   LEAD_STORE_OPTIONAL=true          ТОЛЬКО для разработки: работать без базы, всё уходит в Telegram.
  *   ALLOWED_ORIGINS  список через запятую, с каких адресов принимать запросы (помимо адреса сайта)
  *   RATE_LIMITER     привязка Workers Rate Limiting (надёжный лимит)
  *   RATE_KV          привязка KV-хранилища (лимит средней надёжности)
@@ -12,6 +21,8 @@
 import { SITE } from "../../src/site.config.js";
 import { LIMITS, validateLead } from "../../src/lead.js";
 import { buildOwnerMessage } from "../../src/owner-message.js";
+import { buildLeadRecord, storeLead, storeUrl } from "../../src/lead-store.js";
+import { createTranslator } from "../../src/i18n/index.js";
 
 const MAX_PER_WINDOW = 5;
 const WINDOW_SECONDS = 600;
@@ -107,16 +118,50 @@ export async function handleLead(request, env = {}, { fetchImpl = fetch, now = D
   const errors = validateLead(lead, { country: SITE.phone.country, serviceIds: SITE.services.map((s) => s.id) });
   if (Object.keys(errors).length) return json({ ok: false, error: "validation", errors }, 400);
 
-  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) {
-    console.error("[lead] TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID are not set");
+  const pageUrl = typeof body.pageUrl === "string" ? body.pageUrl.slice(0, 500) : "";
+  const telegramReady = Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID);
+  const storeReady = Boolean(storeUrl(env) && env.LEAD_STORE_TOKEN);
+  const storeOptional = env.LEAD_STORE_OPTIONAL === "true";
+
+  if (!storeReady && !(storeOptional && telegramReady)) {
+    console.error("[lead] LEAD_STORE_URL / LEAD_STORE_TOKEN are not set (leads must be stored in Kazakhstan)");
     return json({ ok: false, error: "not-configured" }, 500);
   }
 
-  const text = buildOwnerMessage(lead, SITE, {
-    pageUrl: typeof body.pageUrl === "string" ? body.pageUrl : "",
-    now: new Date(now),
-  });
+  // 1. База в РК. Без записи заявку не подтверждаем.
+  let leadId = "";
+  if (storeReady) {
+    const { tr } = createTranslator(lead.locale || SITE.defaultLocale);
+    const record = buildLeadRecord(lead, {
+      country: SITE.phone.country,
+      consentText: `${tr("form.consent")} ${tr("form.consentLink")}`,
+      pageUrl,
+      site: SITE.url,
+      now: new Date(now),
+    });
+    try {
+      leadId = await storeLead(record, env, fetchImpl);
+    } catch (error) {
+      console.error("[lead] store failed:", error instanceof Error ? error.message : "unknown");
+      return json({ ok: false, error: "store" }, 502);
+    }
+  }
 
+  // 2. Уведомление. Если заявка уже в базе, сбой Telegram её не теряет: отвечаем ok и пишем в лог.
+  if (!telegramReady) return json({ ok: true });
+  const text = buildOwnerMessage(lead, SITE, {
+    pageUrl,
+    now: new Date(now),
+    leadId,
+    includeContacts: !storeReady || env.NOTIFY_INCLUDE_CONTACTS === "true",
+  });
+  const sent = await notifyTelegram(text, env, fetchImpl);
+  if (!sent && !storeReady) return json({ ok: false, error: "upstream" }, 502);
+  return json({ ok: true });
+}
+
+/** @returns {Promise<boolean>} */
+async function notifyTelegram(text, env, fetchImpl) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
   try {
@@ -129,12 +174,12 @@ export async function handleLead(request, env = {}, { fetchImpl = fetch, now = D
     const data = await response.json().catch(() => null);
     if (!response.ok || data?.ok !== true) {
       console.error(`[lead] Telegram responded with status ${response.status}`); // URL с токеном не логируем
-      return json({ ok: false, error: "upstream" }, 502);
+      return false;
     }
-    return json({ ok: true });
+    return true;
   } catch (error) {
     console.error("[lead] Telegram request failed:", error instanceof Error ? error.name : "unknown");
-    return json({ ok: false, error: "upstream" }, 502);
+    return false;
   } finally {
     clearTimeout(timer);
   }
