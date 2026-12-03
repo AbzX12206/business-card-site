@@ -52,6 +52,7 @@ const WEEKDAY = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
 
 /** День недели и минуты от полуночи в заданном часовом поясе. */
 export function zonedParts(date, timeZone) {
+  // en-US только для разбора: имена дней Sun…Sat сопоставляются с WEEKDAY, на странице не выводятся.
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
     weekday: "short",

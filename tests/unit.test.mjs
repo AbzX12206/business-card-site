@@ -330,6 +330,16 @@ test("2ГИС: ссылки «Открыть» и «Маршрут» к вход
   assert.ok(!badKey.includes("data-2gis-map") && !badKey.includes("<script>alert"));
 });
 
+test("og:image и JSON-LD: своя картинка на каждый язык, без старых демо-данных", () => {
+  for (const locale of SITE.locales) {
+    const html = renderTemplate(template, { locale });
+    assert.ok(html.includes(`<meta property="og:image" content="https://example.com/assets/og-${locale}.png"`), locale);
+    assert.ok(existsSync(new URL(`../public/assets/og-${locale}.png`, import.meta.url)), `нет public/assets/og-${locale}.png (npm run og)`);
+  }
+  assert.ok(!existsSync(new URL("../public/assets/og.png", import.meta.url)));
+  assert.ok(!/Harbor|0369A1/.test(readFileSync(new URL("../public/favicon.svg", import.meta.url), "utf8")));
+});
+
 test("демо-полоса и лицензия: только когда заданы", () => {
   assert.ok(renderTemplate(template, { locale: "kk" }).includes('class="demo-strip"'));
   assert.ok(!renderTemplate(template, { locale: "kk", site: { ...SITE, demo: false } }).includes('class="demo-strip"'));
@@ -396,7 +406,11 @@ const req = (body, { origin = "https://example.com", type = "application/json", 
     headers: { "Content-Type": type, ...(origin ? { Origin: origin } : {}), "CF-Connecting-IP": ip },
     body: method === "POST" ? (raw ?? JSON.stringify(body)) : undefined,
   });
-/** Подменный fetch: база отвечает {id}, Telegram — {ok:true}; можно уронить любой из них. */
+/**
+ * Подменный fetch: база отвечает {id}, Telegram — {ok:true}; можно уронить любой из них.
+ * @param {any[]} [log]
+ * @param {{store?: number | "throw", telegram?: number | "throw", id?: string}} [opts]
+ */
 const fakeFetch = (log = [], { store = 200, telegram = 200, id = "L-0042" } = {}) => async (url, init) => {
   const isStore = String(url).startsWith("https://crm.example.kz/");
   log.push({ to: isStore ? "store" : "telegram", url: String(url), headers: init.headers, body: JSON.parse(init.body) });
@@ -448,7 +462,7 @@ test("API: без базы в РК заявка не принимается; с�
   const tgOnly = { TELEGRAM_BOT_TOKEN: "TOKEN", TELEGRAM_CHAT_ID: "42" };
   assert.equal((await handleLead(req(good, { ip: nextIp() }), tgOnly, f([]))).status, 500);
   assert.equal((await handleLead(req(good, { ip: nextIp() }), { ...ENV, LEAD_STORE_URL: "http://crm.example.kz/x" }, f([]))).status, 500); // не https
-  for (const store of [500, 401, "throw"]) {
+  for (const store of /** @type {(number | "throw")[]} */ ([500, 401, "throw"])) {
     const log = [];
     const res = await handleLead(req(good, { ip: nextIp() }), ENV, f(log, { store }));
     assert.equal(res.status, 502, String(store));
@@ -460,7 +474,7 @@ test("API: без базы в РК заявка не принимается; с�
 });
 
 test("API: заявка в базе, Telegram упал или не настроен → всё равно ok", async () => {
-  for (const telegram of [400, "throw"]) {
+  for (const telegram of /** @type {(number | "throw")[]} */ ([400, "throw"])) {
     assert.equal((await handleLead(req(good, { ip: nextIp() }), ENV, { fetchImpl: fakeFetch([], { telegram }), now: 3 })).status, 200);
   }
   const log = [];
